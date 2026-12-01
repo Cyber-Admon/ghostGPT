@@ -13,6 +13,9 @@ let isLoading = false;
 // Maximum number of messages to keep in session history
 const MAX_MESSAGES = 1000;
 
+// Warning threshold - show warning at 90% of limit
+const WARNING_THRESHOLD = 900;
+
 function markdownToHtml(text) {
   // Convert **bold** to <strong>
   text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -61,9 +64,17 @@ async function sendMessage(event) {
     content: userMessage,
   });
 
+  // Check and show warning if approaching limit
+  if (messages.length >= WARNING_THRESHOLD) {
+    // You could add UI feedback here, e.g., show a banner
+    console.log(`Warning: Approaching message limit of ${MAX_MESSAGES}`);
+  }
+
   // Trim messages if exceeding limit
   if (messages.length > MAX_MESSAGES) {
     messages = messages.slice(-MAX_MESSAGES);
+    // Show warning that limit was reached
+    console.log(`Limit reached: Trimmed messages to ${MAX_MESSAGES}`);
   }
 
   input.value = "";
@@ -94,9 +105,17 @@ async function sendMessage(event) {
       content: data.reply,
     });
 
+    // Check and show warning if approaching limit
+    if (messages.length >= WARNING_THRESHOLD) {
+      // You could add UI feedback here, e.g., show a banner
+      console.log(`Warning: Approaching message limit of ${MAX_MESSAGES}`);
+    }
+
     // Trim messages if exceeding limit
     if (messages.length > MAX_MESSAGES) {
       messages = messages.slice(-MAX_MESSAGES);
+      // Show warning that limit was reached
+      console.log(`Limit reached: Trimmed messages to ${MAX_MESSAGES}`);
     }
   } catch (error) {
     loadingElement.textContent = "Sorry, I couldn't respond. " + error.message;
