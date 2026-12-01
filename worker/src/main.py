@@ -1,7 +1,8 @@
-import httpx
+import json
+
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
-from workers import asgi
+from workers import asgi, fetch
 
 DEFAULT_MODEL = "gemini-2.5-flash"
 
@@ -57,31 +58,36 @@ async def chat(payload: ChatRequest, request: Request):
         f"models/{model}:generateContent"
     )
 
-    headers = {
-        "x-goog-api-key": env.GEMINI_API_KEY,
-        "Content-Type": "application/json",
-    }
-
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(url, headers=headers, json=body)
-    except httpx.TimeoutException:
-        raise HTTPException(
-            status_code=504, detail="The AI took too long to respond."
+        response = await fetch(
+            url,
+            method="POST",
+            headers={
+                "x-goog-api-key": env.GEMINI_API_KEY,
+                "content-type": "application/json",
+            },
+            body=json.dumps(body),
         )
-    except httpx.RequestError:
+        raw = await response.text()
+    except Exception as error:
+        print("Gemini request failed:", repr(error))
         raise HTTPException(
             status_code=502, detail="Could not connect to the AI service."
         )
 
-    if response.is_error:
-        print("Gemini API error:", response.text)
+    if response.status >= 400:
+        print("Gemini API error:", raw)
         raise HTTPException(
             status_code=502,
             detail="GhostGPT could not get a response. Try again.",
         )
 
-    candidates = response.json().get("candidates", [])
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=502, detail="The AI returned no response.")
+
+    candidates = data.get("candidates", [])
 
     if not candidates:
         raise HTTPException(status_code=502, detail="The AI returned no response.")
