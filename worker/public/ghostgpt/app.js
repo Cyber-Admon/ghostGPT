@@ -1,5 +1,7 @@
 const meta = document.querySelector('meta[name="api-url"]');
-const API_URL = meta ? meta.getAttribute("content") : "http://127.0.0.1:8000/chat";
+const API_URL = meta
+  ? meta.getAttribute("content")
+  : "http://127.0.0.1:8000/chat";
 const form = document.getElementById("chat-form");
 const input = document.getElementById("message-input");
 const sendButton = document.getElementById("send-button");
@@ -10,15 +12,12 @@ const newChatButton = document.getElementById("new-chat");
 let messages = [];
 let isLoading = false;
 
-// A session ends after this many messages (user + assistant combined).
-// Keep this in sync with the server's ChatRequest max_length.
 const SESSION_MESSAGE_LIMIT = 30;
 
 function markdownToHtml(text) {
-  // Convert **bold** to <strong>
-  text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  // Convert *italic* to <em> (but not if already part of **)
-  text = text.replace(/\*(?!\*)(.+?)\*(?!\*)/g, '<em>$1</em>');
+  text = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+
+  text = text.replace(/\*(?!\*)(.+?)\*(?!\*)/g, "<em>$1</em>");
   return text;
 }
 
@@ -80,7 +79,40 @@ function errorMessage(response, data) {
       ? `You're sending messages too quickly. Please wait ${wait}s and try again.`
       : "You're sending messages too quickly. Please wait a moment and try again.";
   }
-  return typeof data.detail === "string" ? data.detail : "Something went wrong.";
+  return typeof data.detail === "string"
+    ? data.detail
+    : "Something went wrong.";
+}
+
+async function readStream(response, onUpdate) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+
+    const events = buffer.split("\n\n");
+    buffer = events.pop();
+
+    for (const evt of events) {
+      if (!evt.startsWith("data:")) continue;
+      const payload = JSON.parse(evt.slice(5));
+
+      if (payload.error) throw new Error(payload.error);
+      if (payload.text) {
+        full += payload.text;
+        onUpdate(full);
+      }
+    }
+  }
+
+  if (!full) throw new Error("The AI returned an empty response.");
+  return full;
 }
 
 async function sendMessage(event) {
@@ -122,17 +154,19 @@ async function sendMessage(event) {
       }),
     });
 
-    const data = await response.json().catch(() => ({}));
-
     if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
       throw new Error(errorMessage(response, data));
     }
 
-    loadingElement.innerHTML = markdownToHtml(data.reply);
+    const reply = await readStream(response, (text) => {
+      loadingElement.innerHTML = markdownToHtml(text);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    });
 
     messages.push({
       role: "assistant",
-      content: data.reply,
+      content: reply,
     });
 
     if (sessionLimitReached()) {
