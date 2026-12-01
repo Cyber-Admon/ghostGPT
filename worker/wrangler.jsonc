@@ -1,0 +1,19 @@
+{
+  "name": "ghostgpt",
+  "main": "src/main.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+  "assets": {
+    "directory": "./public",
+    "run_worker_first": ["/ghostgpt/api/*"]
+  },
+  "routes": [
+    {
+      "pattern": "ai.thebrandadmon.xyz/ghostgpt*",
+      "zone_name": "thebrandadmon.xyz"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
