@@ -187,3 +187,35 @@ footer span {
     height: 30px;
     color: white;
 }
+
+.session-limit {
+    align-self: center;
+    text-align: center;
+    background: #1b1b1b;
+    border: 1px solid #333;
+    border-radius: 18px;
+    padding: 20px 28px;
+    margin-top: 8px;
+}
+
+.session-limit p {
+    color: #e5e5e5;
+    font-size: 14px;
+    margin-bottom: 14px;
+}
+
+.session-limit-cta {
+    background: white;
+    color: black;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.composer.disabled {
+    opacity: 0.5;
+}
