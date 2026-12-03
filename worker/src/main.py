@@ -8,7 +8,7 @@ from pyodide.ffi import to_js
 from pydantic import BaseModel, Field
 from workers import asgi
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.8-flash"
 
 
 maxOutputTokens = 200
