@@ -2,7 +2,7 @@ import codecs
 import json
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from js import Object, fetch as js_fetch
 from pyodide.ffi import to_js
 from pydantic import BaseModel, Field
@@ -58,7 +58,32 @@ Privacy:
 """.strip()
 
 app = FastAPI(title="GhostGPT API")
-Default = asgi.entrypoint(app)
+
+
+class CanonicalPathRedirect:
+    """Send mixed-case /ghostgpt URLs to the lowercase app path."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            canonical = path.lower()
+            if canonical == "/ghostgpt":
+                canonical = "/ghostgpt/"
+
+            if path != canonical and canonical.startswith("/ghostgpt"):
+                query = scope.get("query_string", b"").decode("latin-1")
+                location = canonical + (f"?{query}" if query else "")
+                response = RedirectResponse(url=location, status_code=308)
+                await response(scope, receive, send)
+                return
+
+        await self.app(scope, receive, send)
+
+
+Default = asgi.entrypoint(CanonicalPathRedirect(app))
 
 
 async def enforce_rate_limit(request: Request, env) -> None:
