@@ -6,6 +6,10 @@ const sendButton = document.getElementById("send-button");
 const messagesContainer = document.getElementById("chat-messages");
 const welcome = document.getElementById("welcome");
 const newChatButton = document.getElementById("new-chat");
+const chatContainer = document.querySelector(".chat-container");
+const suggestions = document.getElementById("suggestions");
+
+const TYPING_HTML = '<span class="typing" aria-label="GhostGPT is typing"><i></i><i></i><i></i></span>';
 
 let messages = [];
 let isLoading = false;
@@ -13,6 +17,23 @@ let isLoading = false;
 // A session ends after this many messages (user + assistant combined).
 // Keep this in sync with the server's ChatRequest max_length.
 const SESSION_MESSAGE_LIMIT = 30;
+
+// Scroll the chat to the bottom. When not forced (streaming updates),
+// only do it if the reader is already near the bottom, so scrolling up
+// to re-read isn't interrupted.
+function scrollToBottom(force = false) {
+  const distance =
+    chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight;
+  if (force || distance < 140) {
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+  }
+}
+
+// Grow the textarea with its content, up to the CSS max-height.
+function autosize() {
+  input.style.height = "auto";
+  input.style.height = input.scrollHeight + "px";
+}
 
 function escapeHtml(text) {
   return text
@@ -119,17 +140,37 @@ function renderMessage(role, content) {
 
   const label = document.createElement("div");
   label.className = "message-label";
-  label.textContent = role === "user" ? "You" : "GhostGPT";
+
+  const name = document.createElement("span");
+  name.textContent = role === "user" ? "You" : "GhostGPT";
+  label.appendChild(name);
 
   const text = document.createElement("div");
+  text.className = "message-text";
   text.innerHTML = markdownToHtml(content);
+
+  if (role === "assistant") {
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "copy-btn";
+    copy.textContent = "Copy";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(text.innerText);
+        copy.textContent = "Copied";
+      } catch {
+        copy.textContent = "Couldn't copy";
+      }
+      setTimeout(() => (copy.textContent = "Copy"), 1500);
+    });
+    label.appendChild(copy);
+  }
 
   messageElement.appendChild(label);
   messageElement.appendChild(text);
-
   messagesContainer.appendChild(messageElement);
 
-  messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  scrollToBottom(true);
 
   return text;
 }
@@ -157,7 +198,7 @@ function showSessionLimit() {
   notice.appendChild(text);
   notice.appendChild(cta);
   messagesContainer.appendChild(notice);
-  messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  scrollToBottom(true);
 
   input.disabled = true;
   sendButton.disabled = true;
@@ -231,8 +272,10 @@ async function sendMessage(event) {
   });
 
   input.value = "";
+  autosize();
 
-  const loadingElement = renderMessage("assistant", "Thinking...");
+  const loadingElement = renderMessage("assistant", "");
+  loadingElement.innerHTML = TYPING_HTML;
 
   try {
     const response = await fetch(API_URL, {
@@ -252,8 +295,10 @@ async function sendMessage(event) {
 
     const reply = await readStream(response, (text) => {
       loadingElement.innerHTML = markdownToHtml(text);
-      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+      scrollToBottom();
     });
+
+    loadingElement.parentElement.classList.add("done");
 
     messages.push({
       role: "assistant",
@@ -265,6 +310,7 @@ async function sendMessage(event) {
     }
   } catch (error) {
     loadingElement.textContent = "Sorry, I couldn't respond. " + error.message;
+    loadingElement.parentElement.classList.add("error");
 
     messages.pop();
   } finally {
@@ -281,6 +327,7 @@ function newChat() {
   messagesContainer.innerHTML = "";
   welcome.style.display = "block";
   input.value = "";
+  autosize();
   input.disabled = false;
   sendButton.disabled = false;
   form.classList.remove("disabled");
@@ -291,8 +338,18 @@ form.addEventListener("submit", sendMessage);
 
 newChatButton.addEventListener("click", newChat);
 
+input.addEventListener("input", autosize);
+
+suggestions.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-prompt]");
+  if (!button) return;
+  input.value = button.dataset.prompt;
+  autosize();
+  form.requestSubmit();
+});
+
 input.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     form.requestSubmit();
   }

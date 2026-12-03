@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101010">
     <title>GhostGPT: Ask anything</title>
     <meta name="description" content="A quiet space for your thoughts and questions.">
     <link rel="canonical" href="https://ai.thebrandadmon.xyz/ghostgpt/">
@@ -44,9 +45,15 @@
           <div class="ghost-large">◉</div>
           <h1>Ask anything.</h1>
           <p>A quiet space for your thoughts and questions.</p>
+
+          <div class="suggestions" id="suggestions">
+            <button type="button" data-prompt="Explain how inflation works in simple terms">How does inflation work?</button>
+            <button type="button" data-prompt="Help me think through a big decision I'm facing">Help me make a decision</button>
+            <button type="button" data-prompt="What are some good habits for a calmer morning routine?">Calmer mornings</button>
+          </div>
         </div>
 
-        <div id="chat-messages" class="messages"></div>
+        <div id="chat-messages" class="messages" aria-live="polite"></div>
       </section>
 
       <form id="chat-form" class="composer">
