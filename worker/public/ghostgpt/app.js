@@ -11,6 +11,19 @@ const suggestions = document.getElementById("suggestions");
 
 const TYPING_HTML = '<span class="typing" aria-label="GhostGPT is typing"><i></i><i></i><i></i></span>';
 
+
+if (window.visualViewport) {
+  const syncHeight = () => {
+    document.documentElement.style.setProperty(
+      "--app-height",
+      window.visualViewport.height + "px"
+    );
+    window.scrollTo(0, 0);
+  };
+  window.visualViewport.addEventListener("resize", syncHeight);
+  syncHeight();
+}
+
 let messages = [];
 let isLoading = false;
 
