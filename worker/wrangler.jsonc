@@ -22,5 +22,14 @@
   ],
   "observability": {
     "enabled": true
+  },
+  "previews": {
+    "ratelimits": [
+      {
+        "name": "RATE_LIMITER",
+        "namespace_id": "1002",
+        "simple": { "limit": 4, "period": 60 }
+      }
+    ]
   }
 }
