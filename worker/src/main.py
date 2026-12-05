@@ -1,9 +1,10 @@
 import codecs
 import json
 import time
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from js import Object, fetch as js_fetch
 from pyodide.ffi import to_js
 from pydantic import BaseModel, Field
@@ -64,8 +65,14 @@ app = FastAPI(title="GhostGPT API")
 class GhostGPTApp:
     """Canonical paths plus the /ghostgpt/chat client-side route."""
 
+    _index_html: str | None = None
+
     def __init__(self, app):
         self.app = app
+        if GhostGPTApp._index_html is None:
+            index_path = Path(__file__).resolve().parent / "public" / "ghostgpt" / "index.html"
+            if index_path.exists():
+                GhostGPTApp._index_html = index_path.read_text(encoding="utf-8")
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
@@ -82,10 +89,10 @@ class GhostGPTApp:
                 return
 
             if canonical.rstrip("/") == "/ghostgpt/chat":
-                location = "/ghostgpt/index.html"
-                if scope.get("query_string"):
-                    location += "?" + scope["query_string"].decode("latin-1")
-                response = RedirectResponse(url=location, status_code=307)
+                # Serve index.html so React Router renders the Chat page
+                # at the /ghostgpt/chat URL.
+                html = GhostGPTApp._index_html or ""
+                response = HTMLResponse(content=html, status_code=200)
                 await response(scope, receive, send)
                 return
 
