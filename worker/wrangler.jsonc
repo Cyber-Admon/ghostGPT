@@ -5,7 +5,7 @@
   "compatibility_flags": ["python_workers"],
   "assets": {
     "directory": "./public",
-    "run_worker_first": ["/ghostgpt/api/*"]
+    "run_worker_first": ["/ghostgpt/api/*", "/ghostgpt/chat"]
   },
   "routes": [
     {
@@ -22,5 +22,14 @@
   ],
   "observability": {
     "enabled": true
+  },
+  "previews": {
+    "ratelimits": [
+      {
+        "name": "RATE_LIMITER",
+        "namespace_id": "1002",
+        "simple": { "limit": 4, "period": 60 }
+      }
+    ]
   }
 }

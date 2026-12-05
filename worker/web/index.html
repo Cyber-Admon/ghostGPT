@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101010" />
+    <title>GhostGPT: Ask anything</title>
+    <meta name="description" content="A quiet space for your thoughts and questions." />
+    <link rel="canonical" href="https://ai.thebrandadmon.xyz/ghostgpt/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GhostGPT" />
+    <meta property="og:title" content="GhostGPT: Ask anything" />
+    <meta property="og:description" content="A quiet space for your thoughts and questions." />
+    <meta property="og:url" content="https://ai.thebrandadmon.xyz/ghostgpt/" />
+    <meta property="og:image" content="https://ai.thebrandadmon.xyz/ghostgpt/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GhostGPT, a quiet space for your thoughts and questions" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GhostGPT: Ask anything" />
+    <meta name="twitter:description" content="A quiet space for your thoughts and questions." />
+    <meta name="twitter:image" content="https://ai.thebrandadmon.xyz/ghostgpt/og.png" />
+    <meta name="twitter:image:alt" content="GhostGPT, a quiet space for your thoughts and questions" />
+
+    <meta name="api-url" content="/ghostgpt/api/chat" />
+    <link rel="icon" type="image/svg+xml" href="/ghostgpt/ghost.svg" />
+    <script>
+      if (location.search.includes("chat=")) {
+        const params = new URLSearchParams(location.search);
+        sessionStorage.setItem("ghostgpt-open-chat", "1");
+        history.replaceState(null, "", "/ghostgpt/chat");
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
