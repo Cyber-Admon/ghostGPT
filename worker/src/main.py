@@ -1,5 +1,6 @@
 import codecs
 import json
+import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -94,36 +95,71 @@ class GhostGPTApp:
 Default = asgi.entrypoint(GhostGPTApp(app))
 
 
+# Last-resort limiter for the rare case where the Rate Limiting binding is
+# unavailable. It only covers one Worker isolate, so the binding remains the
+# real limit; this just keeps a broken binding from disabling all protection.
+_fallback_hits: dict[str, list[float]] = {}
+
+
+def _too_many_requests() -> HTTPException:
+    return HTTPException(
+        status_code=429,
+        detail="Too many requests. Please slow down.",
+        headers={"Retry-After": "60"},
+    )
+
+
+def _fallback_allow(key: str, limit: int = 4, period: int = 60) -> bool:
+    now = time.time()
+    recent = [stamp for stamp in _fallback_hits.get(key, []) if now - stamp < period]
+
+    if len(recent) >= limit:
+        _fallback_hits[key] = recent
+        return False
+
+    recent.append(now)
+    _fallback_hits[key] = recent
+
+    if len(_fallback_hits) > 10_000:
+        _fallback_hits.clear()
+
+    return True
+
+
 async def enforce_rate_limit(request: Request, env) -> None:
     """Per-IP rate limit using Cloudflare's rate limiting binding.
 
     The limit itself (requests / period) is configured in wrangler.jsonc.
-    If the binding isn't configured, requests are allowed through.
     """
-    limiter = getattr(env, "RATE_LIMITER", None)
-    if limiter is None:
-        return
-
     ip = request.headers.get("cf-connecting-ip") or (
         request.client.host if request.client else "unknown"
     )
 
+    limiter = getattr(env, "RATE_LIMITER", None)
+    if limiter is None:
+        if not _fallback_allow(ip):
+            raise _too_many_requests()
+        return
+
     try:
-        result = await limiter.limit(
-            to_js({"key": ip}, dict_converter=Object.fromEntries)
-        )
-        allowed = bool(result.success)
+        # The Workers Python SDK wraps bindings so they take native Python
+        # dicts; passing a JS object here makes the wrapper fail and would
+        # silently disable the limit.
+        result = await limiter.limit({"key": ip})
+        if isinstance(result, dict):
+            allowed = bool(result.get("success"))
+        else:
+            allowed = bool(result.success)
     except Exception as error:
-        # Fail open: a limiter outage shouldn't take the chat down.
+        # Don't take the chat down if the binding has a bad moment, but still
+        # apply the per-isolate fallback.
         print("Rate limiter error:", repr(error))
+        if not _fallback_allow(ip):
+            raise _too_many_requests()
         return
 
     if not allowed:
-        raise HTTPException(
-            status_code=429,
-            detail="Too many requests. Please slow down.",
-            headers={"Retry-After": "60"},
-        )
+        raise _too_many_requests()
 
 
 class Message(BaseModel):
