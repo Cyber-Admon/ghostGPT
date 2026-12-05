@@ -7,7 +7,7 @@ export default defineConfig({
   publicDir: "public",
   plugins: [react(), tailwindcss()],
   build: {
-    outDir: "../public/ghostgpt",
+    outDir: "./public/ghostgpt",
     emptyOutDir: true,
   },
   server: {

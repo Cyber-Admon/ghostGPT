@@ -1,10 +1,9 @@
 import codecs
 import json
 import time
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from js import Object, fetch as js_fetch
 from pyodide.ffi import to_js
 from pydantic import BaseModel, Field
@@ -63,16 +62,10 @@ app = FastAPI(title="GhostGPT API")
 
 
 class GhostGPTApp:
-    """Canonical paths plus the /ghostgpt/chat client-side route."""
-
-    _index_html: str | None = None
+    """Canonical lowercase paths, plus a redirect for old /ghostgpt/chat links."""
 
     def __init__(self, app):
         self.app = app
-        if GhostGPTApp._index_html is None:
-            index_path = Path(__file__).resolve().parent / "public" / "ghostgpt" / "index.html"
-            if index_path.exists():
-                GhostGPTApp._index_html = index_path.read_text(encoding="utf-8")
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
@@ -81,18 +74,17 @@ class GhostGPTApp:
             if canonical == "/ghostgpt":
                 canonical = "/ghostgpt/"
 
+            if canonical.rstrip("/") == "/ghostgpt/chat":
+                # The chat page now lives at /ghostgpt/#/chat, which a static
+                # host serves without any server-side route.
+                response = RedirectResponse(url="/ghostgpt/#/chat", status_code=302)
+                await response(scope, receive, send)
+                return
+
             if path != canonical and canonical.startswith("/ghostgpt"):
                 query = scope.get("query_string", b"").decode("latin-1")
                 location = canonical + (f"?{query}" if query else "")
                 response = RedirectResponse(url=location, status_code=308)
-                await response(scope, receive, send)
-                return
-
-            if canonical.rstrip("/") == "/ghostgpt/chat":
-                # Serve index.html so React Router renders the Chat page
-                # at the /ghostgpt/chat URL.
-                html = GhostGPTApp._index_html or ""
-                response = HTMLResponse(content=html, status_code=200)
                 await response(scope, receive, send)
                 return
 
@@ -149,175 +141,4 @@ async def enforce_rate_limit(request: Request, env) -> None:
         return
 
     try:
-        # The Workers Python SDK wraps bindings so they take native Python
-        # dicts; passing a JS object here makes the wrapper fail and would
-        # silently disable the limit.
-        result = await limiter.limit({"key": ip})
-        if isinstance(result, dict):
-            allowed = bool(result.get("success"))
-        else:
-            allowed = bool(result.success)
-    except Exception as error:
-        # Don't take the chat down if the binding has a bad moment, but still
-        # apply the per-isolate fallback.
-        print("Rate limiter error:", repr(error))
-        if not _fallback_allow(ip):
-            raise _too_many_requests()
-        return
-
-    if not allowed:
-        raise _too_many_requests()
-
-
-class Message(BaseModel):
-    role: str
-    content: str = Field(min_length=1, max_length=10000)
-
-
-class ChatRequest(BaseModel):
-    messages: list[Message] = Field(min_length=1, max_length=30)
-
-
-def sse(payload: dict) -> str:
-    return f"data: {json.dumps(payload)}\n\n"
-
-
-async def stream_once(url: str, api_key: str, body: dict):
-    """One Gemini call. Yields ("text", str) chunks, then ("finish", reason).
-    On failure yields ("error", message) instead."""
-    try:
-        upstream = await js_fetch(
-            url,
-            to_js(
-                {
-                    "method": "POST",
-                    "headers": {
-                        "x-goog-api-key": api_key,
-                        "content-type": "application/json",
-                    },
-                    "body": json.dumps(body),
-                },
-                dict_converter=Object.fromEntries,
-            ),
-        )
-
-        if upstream.status >= 400:
-            print("Gemini API error:", await upstream.text())
-            yield ("error", "GhostGPT could not get a response. Try again.")
-            return
-
-        reader = upstream.body.getReader()
-        decoder = codecs.getincrementaldecoder("utf-8")()
-        buffer = ""
-        finish = None
-
-        while True:
-            chunk = await reader.read()
-            if chunk.done:
-                break
-
-            buffer += decoder.decode(bytes(chunk.value.to_py()))
-
-            # Gemini sends lines like:  data: {"candidates":[...]}
-            while "\n" in buffer:
-                line, buffer = buffer.split("\n", 1)
-                line = line.strip()
-                if not line.startswith("data:"):
-                    continue
-
-                try:
-                    data = json.loads(line[5:].strip())
-                except ValueError:
-                    continue
-
-                for candidate in data.get("candidates", [])[:1]:
-                    parts = candidate.get("content", {}).get("parts", [])
-                    text = "".join(p.get("text", "") for p in parts if "text" in p)
-                    if text:
-                        yield ("text", text)
-                    if candidate.get("finishReason"):
-                        finish = candidate["finishReason"]
-
-        yield ("finish", finish)
-
-    except Exception as error:
-        print("Gemini stream failed:", repr(error))
-        yield ("error", "Could not connect to the AI service.")
-
-
-async def stream_gemini(url: str, api_key: str, body: dict):
-    original_contents = body["contents"]
-    answer = ""
-
-    for _ in range(MAX_CONTINUATIONS + 1):
-        finish = None
-        round_text = ""
-
-        async for kind, value in stream_once(url, api_key, body):
-            if kind == "text":
-                round_text += value
-                yield sse({"text": value})
-            elif kind == "finish":
-                finish = value
-            else:  # error
-                yield sse({"error": value})
-                return
-
-        answer += round_text
-
-        # Finished naturally (or produced nothing): stop.
-        if finish != "MAX_TOKENS" or not round_text:
-            break
-
-        # Cut off by the token limit: ask the model to carry on.
-        body = {
-            **body,
-            "contents": [
-                *original_contents,
-                {"role": "model", "parts": [{"text": answer}]},
-                {"role": "user", "parts": [{"text": CONTINUE_PROMPT}]},
-            ],
-        }
-
-    if answer:
-        yield sse({"done": True})
-    else:
-        yield sse({"error": "The AI returned an empty response."})
-
-
-@app.post("/ghostgpt/api/chat")
-async def chat(payload: ChatRequest, request: Request):
-    env = request.scope["env"]
-    await enforce_rate_limit(request, env)
-    model = getattr(env, "GEMINI_MODEL", None) or DEFAULT_MODEL
-
-    contents = []
-
-    for message in payload.messages:
-        if message.role not in ("user", "assistant"):
-            raise HTTPException(status_code=400, detail="Invalid message role.")
-
-        contents.append({
-            "role": "user" if message.role == "user" else "model",
-            "parts": [{"text": message.content}],
-        })
-
-    body = {
-        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": contents,
-        "generationConfig": {
-            "maxOutputTokens": maxOutputTokens,
-            "temperature": 0.7,
-        },
-    }
-
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/"
-        f"models/{model}:streamGenerateContent?alt=sse"
-    )
-
-    return StreamingResponse(
-        stream_gemini(url, env.GEMINI_API_KEY, body),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+        # The Workers Python SDK wraps
