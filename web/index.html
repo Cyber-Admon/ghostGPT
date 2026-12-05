@@ -31,7 +31,7 @@
       if (location.search.includes("chat=")) {
         const params = new URLSearchParams(location.search);
         sessionStorage.setItem("ghostgpt-open-chat", "1");
-        history.replaceState(null, "", "/ghostgpt/chat");
+        history.replaceState(null, "", "/ghostgpt/");
       }
     </script>
   </head>
