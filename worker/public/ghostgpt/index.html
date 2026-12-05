@@ -3,70 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101010" />
     <title>GhostGPT: Ask anything</title>
-    <meta name="description" content="A quiet space for your thoughts and questions.">
-    <link rel="canonical" href="https://ai.thebrandadmon.xyz/ghostgpt/">
+    <meta name="description" content="A quiet space for your thoughts and questions." />
+    <link rel="canonical" href="https://ai.thebrandadmon.xyz/ghostgpt/" />
 
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="GhostGPT">
-    <meta property="og:title" content="GhostGPT: Ask anything">
-    <meta property="og:description" content="A quiet space for your thoughts and questions.">
-    <meta property="og:url" content="https://ai.thebrandadmon.xyz/ghostgpt/">
-    <meta property="og:image" content="https://ai.thebrandadmon.xyz/ghostgpt/og.png">
-    <meta property="og:image:type" content="image/png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="GhostGPT, a quiet space for your thoughts and questions">
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GhostGPT" />
+    <meta property="og:title" content="GhostGPT: Ask anything" />
+    <meta property="og:description" content="A quiet space for your thoughts and questions." />
+    <meta property="og:url" content="https://ai.thebrandadmon.xyz/ghostgpt/" />
+    <meta property="og:image" content="https://ai.thebrandadmon.xyz/ghostgpt/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GhostGPT, a quiet space for your thoughts and questions" />
 
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="GhostGPT: Ask anything">
-    <meta name="twitter:description" content="A quiet space for your thoughts and questions.">
-    <meta name="twitter:image" content="https://ai.thebrandadmon.xyz/ghostgpt/og.png">
-    <meta name="twitter:image:alt" content="GhostGPT, a quiet space for your thoughts and questions">
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GhostGPT: Ask anything" />
+    <meta name="twitter:description" content="A quiet space for your thoughts and questions." />
+    <meta name="twitter:image" content="https://ai.thebrandadmon.xyz/ghostgpt/og.png" />
+    <meta name="twitter:image:alt" content="GhostGPT, a quiet space for your thoughts and questions" />
 
-    <meta name="api-url" content="/ghostgpt/api/chat">
-    <link rel="stylesheet" href="style.css" />
-    <link rel="icon" type="image/svg+xml" href="ghost.svg">
+    <meta name="api-url" content="/ghostgpt/api/chat" />
+    <link rel="icon" type="image/svg+xml" href="/ghostgpt/ghost.svg" />
+    <script>
+      if (location.search.includes("chat=")) {
+        const params = new URLSearchParams(location.search);
+        sessionStorage.setItem("ghostgpt-open-chat", "1");
+        history.replaceState(null, "", "/ghostgpt/chat");
+      }
+    </script>
+    <script type="module" crossorigin src="/ghostgpt/assets/index-DgF0jqvS.js"></script>
+    <link rel="stylesheet" crossorigin href="/ghostgpt/assets/index-BLUrdQ6u.css">
   </head>
   <body>
-    <main class="app">
-      <header class="topbar">
-        <a class="brand" href="/ghostgpt/">
-          <img src="ghost.svg" alt="" class="brand-icon" />
-          GhostGPT
-        </a>
-
-        <button id="new-chat" class="new-chat">+ New chat</button>
-      </header>
-
-      <section class="chat-container">
-        <div id="welcome" class="welcome">
-          <div class="ghost-large">◉</div>
-          <h1>Ask anything.</h1>
-          <p>A quiet space for your thoughts and questions.</p>
-        </div>
-
-        <div id="chat-messages" class="messages"></div>
-      </section>
-
-      <form id="chat-form" class="composer">
-        <textarea
-          id="message-input"
-          placeholder="Ask GhostGPT anything..."
-          rows="1"
-          maxlength="10000"
-          required
-        ></textarea>
-
-        <button id="send-button" type="submit">↑</button>
-      </form>
-
-      <footer>
-        GhostGPT doesn't save your chat history.
-        <span>Ghost can make mistakes.</span>
-      </footer>
-    </main>
-
-    <script src="app.js"></script>
+    <div id="root"></div>
   </body>
 </html>

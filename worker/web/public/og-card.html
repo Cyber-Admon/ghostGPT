@@ -1,0 +1,29 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      @page { margin: 0; }
+      html, body { margin: 0; padding: 0; width: 1200px; height: 630px; overflow: hidden; }
+      body { background: #101010; font-family: Inter, Arial, Helvetica, sans-serif; display: flex; align-items: center; justify-content: center; }
+      .card { width: 1200px; height: 630px; box-sizing: border-box; padding: 80px 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, #1c1c1c 0%, #101010 60%); }
+      .brand { display: flex; align-items: center; gap: 34px; margin-bottom: 46px; }
+      .brand svg { width: 150px; height: 150px; color: #ffffff; flex: none; }
+      .brand-name { font-size: 112px; font-weight: 800; letter-spacing: -2px; color: #ffffff; line-height: 1; }
+      .tagline { font-size: 38px; font-weight: 400; color: #9a9a9a; text-align: center; line-height: 1.4; max-width: 900px; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="brand">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+          <path d="M50 9 C27 9 15 26 15 49 V85 C15 89 19 90 23 87 L34 79 L44 87 C47 90 50 90 53 87 L64 79 L75 87 C79 90 85 89 85 84 V49 C85 26 73 9 50 9Z" fill="currentColor" />
+          <ellipse cx="38" cy="46" rx="4" ry="6" fill="#101010" />
+          <ellipse cx="62" cy="46" rx="4" ry="6" fill="#101010" />
+        </svg>
+        <span class="brand-name">GhostGPT</span>
+      </div>
+      <p class="tagline">A quiet space for your thoughts and questions.</p>
+    </div>
+  </body>
+</html>
