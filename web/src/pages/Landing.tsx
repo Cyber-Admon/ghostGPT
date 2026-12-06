@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { GHOST_ICON } from "../components/GhostIcon";
@@ -5,7 +6,6 @@ import { GHOST_ICON } from "../components/GhostIcon";
 const SUGGESTED_PROMPTS = [
   "I have something on my mind.",
   "Help me think through an idea.",
-  "There's something I can't tell anyone.",
   "I need an outside perspective.",
 ];
 
@@ -16,7 +16,9 @@ export default function Landing() {
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const q = query.trim();
+
     if (!q) return;
+
     navigate(`/chat?prompt=${encodeURIComponent(q)}`);
   };
 
@@ -27,11 +29,19 @@ export default function Landing() {
 
   return (
     <main className="flex min-h-[100dvh] flex-col bg-black text-white">
+
+      {/* Header */}
       <header className="flex shrink-0 items-center justify-between px-6 py-5 sm:px-10">
-        <Link to="/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-          <span className="block h-[26px] w-[26px] text-white">{GHOST_ICON}</span>
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 text-lg font-bold tracking-tight"
+        >
+          <span className="block h-[26px] w-[26px] text-white">
+            {GHOST_ICON}
+          </span>
           GhostGPT
         </Link>
+
         <button
           onClick={() => navigate("/chat")}
           className="rounded-full border border-[#2a2a2a] px-4 py-2 text-sm text-[#cfcfcf] transition-colors hover:border-[#444] hover:text-white"
@@ -40,32 +50,28 @@ export default function Landing() {
         </button>
       </header>
 
-      <section className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-6 py-10 sm:px-10">
-        <div className="mb-5 flex items-center gap-2.5">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[#e5484d]" />
-          <span className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#8a8a8a]">
-            A private space for your thoughts
-          </span>
-        </div>
+      {/* Hero */}
+      <section className="mx-auto flex w-full max-w-[760px] flex-1 flex-col items-center justify-center px-6 py-10 text-center sm:px-10">
 
-        <h1 className="text-balance text-[clamp(30px,5.4vw,46px)] font-semibold leading-[1.1] tracking-tight">
-          A space for the things you don&apos;t say out loud.
+        {/* Headline */}
+        <h1 className="max-w-[680px] text-balance text-[clamp(30px,5.4vw,46px)] font-semibold leading-[1.15] tracking-tight">
+          A{" "}
+          <span className="text-[#e5484d]">
+            Private Space
+          </span>{" "}
+          for things you can&apos;t say out loud.
         </h1>
 
-        <p className="mt-5 max-w-[560px] text-[15px] leading-relaxed text-[#9a9a9a]">
-          Some thoughts are easier to share when there&apos;s no one you know on the
-          other side. The ideas you&apos;re keeping to yourself, the things you can&apos;t
-          quite tell anyone, the questions you&apos;re afraid to ask, or simply whatever
-          is on your mind.
-        </p>
-        <p className="mt-3 max-w-[560px] text-[15px] leading-relaxed text-[#9a9a9a]">
-          Bring them to GhostGPT. Talk freely, think clearly, and explore whatever is on
-          your mind — without carrying yesterday&apos;s conversation into tomorrow.
+        {/* Description */}
+        <p className="mt-4 max-w-[560px] text-[15px] leading-relaxed text-[#9a9a9a]">
+          Your thoughts, secrets, questions, and ideas.
+          Whatever is on your mind, bring it here.
         </p>
 
+        {/* Chat input */}
         <form
           onSubmit={handleSubmit}
-          className="mt-8 w-full rounded-2xl border border-[#262626] bg-[#0c0c0c] p-1.5 transition-colors focus-within:border-[#3a3a3a]"
+          className="mt-8 w-full max-w-[600px] rounded-2xl border border-[#262626] bg-[#0c0c0c] p-1.5 transition-colors focus-within:border-[#3a3a3a]"
         >
           <div className="flex items-center gap-3 px-3.5 py-2.5">
             <input
@@ -74,8 +80,10 @@ export default function Landing() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="What's on your mind?"
-              className="flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-[#6a6a6a]"
+              aria-label="What's on your mind?"
+              className="min-w-0 flex-1 bg-transparent text-left text-[15px] text-white outline-none placeholder:text-[#6a6a6a]"
             />
+
             <button
               type="submit"
               aria-label="Send"
@@ -99,7 +107,8 @@ export default function Landing() {
           </div>
         </form>
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        {/* Suggested prompts */}
+        <div className="mt-4 flex w-full max-w-[600px] flex-wrap items-center justify-center gap-2">
           {SUGGESTED_PROMPTS.map((prompt) => (
             <button
               key={prompt}
@@ -112,36 +121,47 @@ export default function Landing() {
           ))}
         </div>
 
-        <p className="mt-6 text-[13px] text-[#6a6a6a]">
-          No account. No saved chat history. No memory between conversations. Just a space
-          to talk.
+        {/* Privacy reassurance */}
+        <p className="mt-6 text-center text-[12px] leading-relaxed text-[#6a6a6a]">
+          No account. No saved history. No memory between conversations.
         </p>
       </section>
 
+      {/* Footer */}
       <footer className="shrink-0 border-t border-[#1a1a1a] px-6 py-5 sm:px-10">
-        <div className="mx-auto flex max-w-[680px] flex-col items-center gap-2 text-center text-[12px] text-[#6a6a6a] sm:flex-row sm:justify-between sm:text-left">
-          <span>
-            Created by{" "}
-            <a
-              href="https://thebrandadmon.xyz"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#b8b8b8] underline-offset-2 hover:text-white hover:underline"
-            >
-              Abdulmalik Adebayo Omoniyi
-            </a>
-          </span>
+        <div className="mx-auto flex max-w-[1100px] flex-col items-center gap-3 text-center text-[12px] text-[#6a6a6a] sm:flex-row sm:justify-between">
 
-          <nav className="flex items-center gap-4">
-            <Link to="/privacy" className="hover:text-white">
+          <a
+            href="https://thebrandadmon.xyz"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#b8b8b8] underline-offset-2 transition-colors hover:text-white hover:underline"
+          >
+            Abdulmalik Adebayo Omoniyi
+          </a>
+
+          <nav
+            aria-label="Legal"
+            className="flex items-center justify-center gap-4"
+          >
+            <Link
+              to="/privacy"
+              className="transition-colors hover:text-white"
+            >
               Privacy Policy
             </Link>
-            <Link to="/terms" className="hover:text-white">
+
+            <Link
+              to="/terms"
+              className="transition-colors hover:text-white"
+            >
               Terms of Use
             </Link>
           </nav>
 
-          <span>© 2026 GhostGPT. All rights reserved.</span>
+          <span>
+            © {new Date().getFullYear()} GhostGPT. All rights reserved.
+          </span>
         </div>
       </footer>
     </main>
