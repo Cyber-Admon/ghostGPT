@@ -323,5 +323,8 @@ async def chat(payload: ChatRequest, request: Request):
     return StreamingResponse(
         stream_gemini(url, env.GEMINI_API_KEY, body),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
     )

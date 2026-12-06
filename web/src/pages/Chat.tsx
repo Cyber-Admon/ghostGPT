@@ -65,6 +65,10 @@ export default function Chat() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const loadingRef = useRef(false);
+  const chatIdRef = useRef(0);
+  const targetRef = useRef("");
+  const shownRef = useRef(0);
+  const tickerRef = useRef<number | null>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -112,7 +116,49 @@ export default function Chat() {
     scrollToBottom(containerRef.current);
   }, [streamed]);
 
+  // Gemini sends short answers in one or two big chunks, so reveal the text
+  // gradually. This keeps the reply visibly "typing" however it arrives.
+  function stopTicker() {
+    if (tickerRef.current !== null) {
+      window.clearInterval(tickerRef.current);
+      tickerRef.current = null;
+    }
+  }
+
+  function startTicker() {
+    if (tickerRef.current !== null) return;
+    tickerRef.current = window.setInterval(() => {
+      const target = targetRef.current;
+      const backlog = target.length - shownRef.current;
+      if (backlog <= 0) return;
+      let next = shownRef.current + Math.max(2, Math.ceil(backlog / 20));
+      const code = target.charCodeAt(next - 1);
+      if (code >= 0xd800 && code <= 0xdbff) next += 1; // don't split an emoji
+      shownRef.current = Math.min(next, target.length);
+      setStreamed(target.slice(0, shownRef.current));
+    }, 30);
+  }
+
+  function waitUntilRevealed(chatId: number) {
+    return new Promise<void>((resolve) => {
+      const check = () => {
+        if (chatId !== chatIdRef.current || shownRef.current >= targetRef.current.length) {
+          resolve();
+        } else {
+          window.setTimeout(check, 30);
+        }
+      };
+      check();
+    });
+  }
+
+  useEffect(() => stopTicker, []);
+
   function newChat() {
+    chatIdRef.current += 1;
+    stopTicker();
+    targetRef.current = "";
+    shownRef.current = 0;
     setMessages([]);
     messagesRef.current = [];
     setInput("");
@@ -133,6 +179,9 @@ export default function Chat() {
       return;
     }
 
+    const chatId = chatIdRef.current;
+    targetRef.current = "";
+    shownRef.current = 0;
     loadingRef.current = true;
     setIsLoading(true);
     setError("");
@@ -179,12 +228,17 @@ export default function Chat() {
           if (payload.error) throw new Error(payload.error);
           if (payload.text) {
             full += payload.text;
-            setStreamed(full);
+            targetRef.current = full;
+            startTicker();
           }
         }
       }
 
       if (!full) throw new Error("The AI returned an empty response.");
+
+      // Let the typing finish before swapping in the final message.
+      await waitUntilRevealed(chatId);
+      if (chatId !== chatIdRef.current) return; // user started a new chat meanwhile
 
       const withReply: ChatMessage[] = [
         ...next,
@@ -198,14 +252,18 @@ export default function Chat() {
         setLimitReached(true);
       }
     } catch (caught) {
+      if (chatId !== chatIdRef.current) return;
       setError(caught instanceof Error ? caught.message : "Something went wrong.");
       messagesRef.current = next;
       setMessages(next);
       setStreamed("");
     } finally {
-      loadingRef.current = false;
-      setIsLoading(false);
-      requestAnimationFrame(() => textareaRef.current?.focus());
+      if (chatId === chatIdRef.current) {
+        stopTicker();
+        loadingRef.current = false;
+        setIsLoading(false);
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
     }
   }
 
