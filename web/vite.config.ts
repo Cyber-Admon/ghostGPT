@@ -9,6 +9,8 @@ export default defineConfig({
   build: {
     outDir: "../public/ghostgpt",
     emptyOutDir: true,
+    // Hex hashes are lowercase-only, so asset URLs survive the lowercase redirect.
+    rolldownOptions: { output: { hashCharacters: "hex" } },
   },
   server: {
     proxy: {
