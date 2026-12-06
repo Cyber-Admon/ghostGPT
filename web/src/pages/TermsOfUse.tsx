@@ -106,11 +106,32 @@ export default function TermsOfUse() {
           ))}
         </div>
 
-        <div className="mt-14 border-t border-[#1a1a1a] pt-6 text-[13px] text-[#6a6a6a]">
-          <Link to="/" className="hover:text-white">
-            ← Back to GhostGPT
-          </Link>
-        </div>
+        <footer className="shrink-0 border-t border-[#1a1a1a] px-6 py-5 sm:px-10">
+          <div className="mx-auto flex max-w-[680px] flex-col items-center gap-2 text-center text-[12px] text-[#6a6a6a] sm:flex-row sm:justify-between sm:text-left">
+            <span>
+              Created by{" "}
+              <a
+                href="https://thebrandadmon.xyz"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#b8b8b8] underline-offset-2 hover:text-white hover:underline"
+              >
+                Abdulmalik Adebayo Omoniyi
+              </a>
+            </span>
+
+            <nav className="flex items-center gap-4">
+              <Link to="/" className="hover:text-white">
+                Privacy Policy
+              </Link>
+              <Link to="/terms" className="hover:text-white">
+                Terms of Use
+              </Link>
+            </nav>
+
+            <span>© 2026 GhostGPT. All rights reserved.</span>
+          </div>
+        </footer>
       </article>
     </main>
   );
