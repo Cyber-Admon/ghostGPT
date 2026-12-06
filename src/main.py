@@ -1,9 +1,10 @@
 import codecs
 import json
 import time
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from js import Object, fetch as js_fetch
 from pyodide.ffi import to_js
 from pydantic import BaseModel, Field
@@ -62,10 +63,14 @@ app = FastAPI(title="GhostGPT API")
 
 
 class GhostGPTApp:
-    """Canonical lowercase paths, plus a redirect for old /ghostgpt/chat links."""
+    """Canonical lowercase paths, SPA fallback, and static asset serving."""
 
     def __init__(self, app):
         self.app = app
+        self.public_dir = Path(__file__).resolve().parent.parent / "public" / "ghostgpt"
+        self.index_html: str | None = None
+        if (self.public_dir / "index.html").exists():
+            self.index_html = (self.public_dir / "index.html").read_text(encoding="utf-8")
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
@@ -74,19 +79,32 @@ class GhostGPTApp:
             if canonical == "/ghostgpt":
                 canonical = "/ghostgpt/"
 
-            if canonical.rstrip("/") == "/ghostgpt/chat":
-                # The chat page now lives at /ghostgpt/#/chat, which a static
-                # host serves without any server-side route.
-                response = RedirectResponse(url="/ghostgpt/#/chat", status_code=302)
-                await response(scope, receive, send)
-                return
-
             if path != canonical and canonical.startswith("/ghostgpt"):
                 query = scope.get("query_string", b"").decode("latin-1")
                 location = canonical + (f"?{query}" if query else "")
                 response = RedirectResponse(url=location, status_code=308)
                 await response(scope, receive, send)
                 return
+
+            # Serve static assets (JS, CSS, SVG, PNG) directly from public/ghostgpt
+            if canonical.startswith("/ghostgpt/assets/") or canonical.endswith(
+                (".js", ".css", ".svg", ".png", ".html")
+            ):
+                rel = canonical[len("/ghostgpt/"):]
+                candidate = (self.public_dir / rel).resolve()
+                if str(candidate).startswith(str(self.public_dir.resolve())) and candidate.is_file():
+                    response = FileResponse(candidate)
+                    await response(scope, receive, send)
+                    return
+
+            # SPA fallback: /ghostgpt/chat and any other /ghostgpt/* path
+            # serves index.html so React Router renders the right page.
+            if canonical.rstrip("/") == "/ghostgpt/chat" or canonical.startswith("/ghostgpt/"):
+                if self.index_html:
+                    from fastapi.responses import HTMLResponse
+                    response = HTMLResponse(content=self.index_html, status_code=200)
+                    await response(scope, receive, send)
+                    return
 
         await self.app(scope, receive, send)
 
