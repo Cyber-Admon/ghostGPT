@@ -30,6 +30,12 @@ const TYPING_HTML = `
     </span>
   </span>`;
 
+const PROSE_CLASSES =
+  "[&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:ml-[22px] [&_ol]:mb-3 [&_ol]:ml-[22px] [&_li]:mb-1 [&_h4]:mt-3.5 [&_h4]:mb-1.5 [&_h4]:text-[15px] [&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-[#1b1b1b] [&_pre]:px-3.5 [&_pre]:py-3 [&_code]:rounded-[5px] [&_code]:bg-[#252525] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_pre_code]:bg-none [&_pre_code]:p-0";
+
+const CURSOR_CLASSES =
+  "after:content-[''] after:inline-block after:w-0.5 after:h-4 after:bg-[#888] after:ml-0.5 after:align-middle after:motion-safe:animate-[blink_1s_step-end_infinite]";
+
 function scrollToBottom(container: HTMLDivElement | null, force = false) {
   if (!container) return;
   const distance =
@@ -100,7 +106,7 @@ export default function Chat() {
 
   useEffect(() => {
     scrollToBottom(containerRef.current, true);
-  }, [messages, limitReached]);
+  }, [messages, limitReached, isLoading]);
 
   useEffect(() => {
     scrollToBottom(containerRef.current);
@@ -250,34 +256,38 @@ export default function Chat() {
         )}
 
         <div className="mt-auto flex flex-col gap-[22px]">
-          {messages.map((message, index) => {
-            const isStreaming =
-              message.role === "assistant" && index === messages.length - 1 && isLoading;
-            const content = isStreaming ? streamed : message.content;
-
-            return (
-              <div
-                key={`${message.role}-${index}`}
-                className={`flex max-w-[85%] flex-col text-sm leading-[1.7] motion-safe:animate-[rise_0.25s_ease-out_both] ${
-                  message.role === "user"
-                    ? "self-end rounded-[18px_18px_4px_18px] bg-[#252525] px-[18px] py-3.5"
-                    : "self-start text-[#e5e5e5]"
-                }`}
-              >
-                <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
-                  <span>{message.role === "user" ? "You" : "GhostGPT"}</span>
-                </div>
-                {isStreaming && !content ? (
-                  <div dangerouslySetInnerHTML={{ __html: TYPING_HTML }} />
-                ) : (
-                  <div
-                    className={`[&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:ml-[22px] [&_ol]:mb-3 [&_ol]:ml-[22px] [&_li]:mb-1 [&_h4]:mt-3.5 [&_h4]:mb-1.5 [&_h4]:text-[15px] [&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-[#1b1b1b] [&_pre]:px-3.5 [&_pre]:py-3 [&_code]:rounded-[5px] [&_code]:bg-[#252525] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_pre_code]:bg-none [&_pre_code]:p-0 ${isStreaming ? "after:content-[''] after:inline-block after:w-0.5 after:h-4 after:bg-[#888] after:ml-0.5 after:align-middle after:motion-safe:animate-[blink_1s_step-end_infinite]" : ""}`}
-                    dangerouslySetInnerHTML={{ __html: markdownToHtml(content) }}
-                  />
-                )}
+          {messages.map((message, index) => (
+            <div
+              key={`${message.role}-${index}`}
+              className={`flex max-w-[85%] flex-col text-sm leading-[1.7] motion-safe:animate-[rise_0.25s_ease-out_both] ${
+                message.role === "user"
+                  ? "self-end rounded-[18px_18px_4px_18px] bg-[#252525] px-[18px] py-3.5"
+                  : "self-start text-[#e5e5e5]"
+              }`}
+            >
+              <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
+                <span>{message.role === "user" ? "You" : "GhostGPT"}</span>
               </div>
-            );
-          })}
+              <div className={PROSE_CLASSES} dangerouslySetInnerHTML={{ __html: markdownToHtml(message.content) }} />
+            </div>
+          ))}
+
+          {/* The reply being written: "Thinking" until the first text arrives, then live text. */}
+          {isLoading && (
+            <div className="flex max-w-[85%] flex-col self-start text-sm leading-[1.7] text-[#e5e5e5] motion-safe:animate-[rise_0.25s_ease-out_both]">
+              <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
+                <span>GhostGPT</span>
+              </div>
+              {streamed ? (
+                <div
+                  className={`${PROSE_CLASSES} ${CURSOR_CLASSES}`}
+                  dangerouslySetInnerHTML={{ __html: markdownToHtml(streamed) }}
+                />
+              ) : (
+                <div dangerouslySetInnerHTML={{ __html: TYPING_HTML }} />
+              )}
+            </div>
+          )}
 
           {error && (
             <div className="self-start text-sm text-[#e59a9a]">Sorry, I couldn&apos;t respond. {error}</div>
