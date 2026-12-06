@@ -1,5 +1,6 @@
+
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { GHOST_ICON } from "../components/GhostIcon";
 import {
   type ChatMessage,
@@ -11,9 +12,18 @@ import {
 const API_URL = "/ghostgpt/api/chat";
 
 const SUGGESTIONS = [
-  { label: "How does inflation work?", prompt: "Explain how inflation works in simple terms" },
-  { label: "Help me make a decision", prompt: "Help me think through a big decision I'm facing" },
-  { label: "Calmer mornings", prompt: "What are some good habits for a calmer morning routine?" },
+  {
+    label: "How does inflation work?",
+    prompt: "Explain how inflation works in simple terms",
+  },
+  {
+    label: "Help me make a decision",
+    prompt: "Help me think through a big decision I'm facing",
+  },
+  {
+    label: "Calmer mornings",
+    prompt: "What are some good habits for a calmer morning routine?",
+  },
 ];
 
 const TYPING_HTML = `
@@ -36,10 +46,17 @@ const PROSE_CLASSES =
 const CURSOR_CLASSES =
   "after:content-[''] after:inline-block after:w-0.5 after:h-4 after:bg-[#888] after:ml-0.5 after:align-middle after:motion-safe:animate-[blink_1s_step-end_infinite]";
 
-function scrollToBottom(container: HTMLDivElement | null, force = false) {
+function scrollToBottom(
+  container: HTMLDivElement | null,
+  force = false,
+) {
   if (!container) return;
+
   const distance =
-    container.scrollHeight - container.scrollTop - container.clientHeight;
+    container.scrollHeight -
+    container.scrollTop -
+    container.clientHeight;
+
   if (force || distance < 140) {
     container.scrollTop = container.scrollHeight;
   }
@@ -59,16 +76,13 @@ export default function Chat() {
   const [initialPromptSent, setInitialPromptSent] = useState(false);
 
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
   const messagesRef = useRef<ChatMessage[]>([]);
   const loadingRef = useRef(false);
   const chatIdRef = useRef(0);
-  const targetRef = useRef("");
-  const shownRef = useRef(0);
-  const tickerRef = useRef<number | null>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -78,36 +92,59 @@ export default function Chat() {
     loadingRef.current = isLoading;
   }, [isLoading]);
 
-  // Auto-send prompt from landing page (e.g. ?prompt=Teach me Mahjong)
+  // Automatically send prompts from the landing page.
   useEffect(() => {
     const prompt = searchParams.get("prompt");
-    if (prompt && !initialPromptSent && !loadingRef.current) {
+
+    if (
+      prompt &&
+      !initialPromptSent &&
+      !loadingRef.current
+    ) {
       setInitialPromptSent(true);
       sendMessage(prompt);
     }
   }, [searchParams, initialPromptSent]);
 
+  // Mobile viewport handling.
   useEffect(() => {
     if (!window.visualViewport) return;
+
     const syncHeight = () => {
       document.documentElement.style.setProperty(
         "--app-height",
         `${window.visualViewport!.height}px`,
       );
+
       window.scrollTo(0, 0);
     };
-    window.visualViewport.addEventListener("resize", syncHeight);
+
+    window.visualViewport.addEventListener(
+      "resize",
+      syncHeight,
+    );
+
     syncHeight();
-    return () => window.visualViewport?.removeEventListener("resize", syncHeight);
+
+    return () => {
+      window.visualViewport?.removeEventListener(
+        "resize",
+        syncHeight,
+      );
+    };
   }, []);
 
+  // Automatically resize the textarea.
   useEffect(() => {
     const textarea = textareaRef.current;
+
     if (!textarea) return;
+
     textarea.style.height = "auto";
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, [input]);
 
+  // Keep the chat scrolled to the latest content.
   useEffect(() => {
     scrollToBottom(containerRef.current, true);
   }, [messages, limitReached, isLoading]);
@@ -116,62 +153,28 @@ export default function Chat() {
     scrollToBottom(containerRef.current);
   }, [streamed]);
 
-  // Gemini sends short answers in one or two big chunks, so reveal the text
-  // gradually. This keeps the reply visibly "typing" however it arrives.
-  function stopTicker() {
-    if (tickerRef.current !== null) {
-      window.clearInterval(tickerRef.current);
-      tickerRef.current = null;
-    }
-  }
-
-  function startTicker() {
-    if (tickerRef.current !== null) return;
-    tickerRef.current = window.setInterval(() => {
-      const target = targetRef.current;
-      const backlog = target.length - shownRef.current;
-      if (backlog <= 0) return;
-      let next = shownRef.current + Math.max(2, Math.ceil(backlog / 20));
-      const code = target.charCodeAt(next - 1);
-      if (code >= 0xd800 && code <= 0xdbff) next += 1; // don't split an emoji
-      shownRef.current = Math.min(next, target.length);
-      setStreamed(target.slice(0, shownRef.current));
-    }, 30);
-  }
-
-  function waitUntilRevealed(chatId: number) {
-    return new Promise<void>((resolve) => {
-      const check = () => {
-        if (chatId !== chatIdRef.current || shownRef.current >= targetRef.current.length) {
-          resolve();
-        } else {
-          window.setTimeout(check, 30);
-        }
-      };
-      check();
-    });
-  }
-
-  useEffect(() => stopTicker, []);
-
   function newChat() {
     chatIdRef.current += 1;
-    stopTicker();
-    targetRef.current = "";
-    shownRef.current = 0;
+
     setMessages([]);
     messagesRef.current = [];
+
     setInput("");
     setIsLoading(false);
     loadingRef.current = false;
+
     setLimitReached(false);
     setStreamed("");
     setError("");
-    requestAnimationFrame(() => textareaRef.current?.focus());
+
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
   }
 
   async function sendMessage(prompt: string) {
     const userMessage = prompt.trim();
+
     if (!userMessage || loadingRef.current) return;
 
     if (sessionLimitReached(messagesRef.current)) {
@@ -180,9 +183,9 @@ export default function Chat() {
     }
 
     const chatId = chatIdRef.current;
-    targetRef.current = "";
-    shownRef.current = 0;
+
     loadingRef.current = true;
+
     setIsLoading(true);
     setError("");
     setStreamed("");
@@ -190,79 +193,159 @@ export default function Chat() {
 
     const next: ChatMessage[] = [
       ...messagesRef.current,
-      { role: "user", content: userMessage },
+      {
+        role: "user",
+        content: userMessage,
+      },
     ];
+
     messagesRef.current = next;
     setMessages(next);
 
     try {
       const response = await fetch(API_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next }),
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "text/event-stream",
+        },
+        body: JSON.stringify({
+          messages: next,
+        }),
       });
 
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
+
         throw new Error(
-          errorMessage(response.status, response.headers.get("Retry-After"), data.detail),
+          errorMessage(
+            response.status,
+            response.headers.get("Retry-After"),
+            data.detail,
+          ),
         );
       }
 
-      const reader = response.body!.getReader();
+      if (!response.body) {
+        throw new Error("Your browser does not support response streaming.");
+      }
+
+      const reader = response.body.getReader();
       const decoder = new TextDecoder();
+
       let buffer = "";
       let full = "";
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      function processEvent(event: string) {
+        const dataLines = event
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart());
 
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() ?? "";
+        if (!dataLines.length) return;
 
-        for (const event of events) {
-          if (!event.startsWith("data:")) continue;
-          const payload = JSON.parse(event.slice(5));
-          if (payload.error) throw new Error(payload.error);
-          if (payload.text) {
-            full += payload.text;
-            targetRef.current = full;
-            startTicker();
-          }
+        const raw = dataLines.join("\n");
+
+        if (!raw.trim()) return;
+
+        const payload = JSON.parse(raw);
+
+        if (payload.error) {
+          throw new Error(payload.error);
+        }
+
+        if (typeof payload.text === "string") {
+          full += payload.text;
+
+          // Render each incoming chunk immediately.
+          setStreamed(full);
         }
       }
 
-      if (!full) throw new Error("The AI returned an empty response.");
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
 
-      // Let the typing finish before swapping in the final message.
-      await waitUntilRevealed(chatId);
-      if (chatId !== chatIdRef.current) return; // user started a new chat meanwhile
+          if (chatId !== chatIdRef.current) {
+            await reader.cancel();
+            return;
+          }
+
+          if (done) break;
+
+          buffer += decoder.decode(value, {
+            stream: true,
+          });
+
+          // Handle both LF and CRLF SSE separators.
+          buffer = buffer.replace(/\r\n/g, "\n");
+
+          const events = buffer.split("\n\n");
+
+          // Keep the incomplete event for the next read.
+          buffer = events.pop() ?? "";
+
+          for (const event of events) {
+            processEvent(event);
+          }
+        }
+
+        // Flush any remaining decoder bytes.
+        buffer += decoder.decode();
+
+        // Process the final event if it has no trailing separator.
+        if (buffer.trim()) {
+          processEvent(buffer);
+        }
+
+      } finally {
+        reader.releaseLock();
+      }
+
+      if (chatId !== chatIdRef.current) return;
+
+      if (!full) {
+        throw new Error("The AI returned an empty response.");
+      }
 
       const withReply: ChatMessage[] = [
         ...next,
-        { role: "assistant", content: full },
+        {
+          role: "assistant",
+          content: full,
+        },
       ];
+
       messagesRef.current = withReply;
+
       setMessages(withReply);
       setStreamed("");
 
       if (sessionLimitReached(withReply)) {
         setLimitReached(true);
       }
+
     } catch (caught) {
       if (chatId !== chatIdRef.current) return;
-      setError(caught instanceof Error ? caught.message : "Something went wrong.");
+
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Something went wrong.",
+      );
+
       messagesRef.current = next;
       setMessages(next);
       setStreamed("");
+
     } finally {
       if (chatId === chatIdRef.current) {
-        stopTicker();
         loadingRef.current = false;
         setIsLoading(false);
-        requestAnimationFrame(() => textareaRef.current?.focus());
+
+        requestAnimationFrame(() => {
+          textareaRef.current?.focus();
+        });
       }
     }
   }
@@ -273,10 +356,17 @@ export default function Chat() {
       style={{ height: "var(--app-height, 100dvh)" }}
     >
       <header className="flex shrink-0 items-center justify-between">
-        <Link to="/" className="flex items-center gap-2.5 text-xl font-bold text-white">
-          <span className="block h-[30px] w-[30px] text-white">{GHOST_ICON}</span>
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 text-xl font-bold text-white"
+        >
+          <span className="block h-[30px] w-[30px] text-white">
+            {GHOST_ICON}
+          </span>
+
           GhostGPT
         </Link>
+
         <button
           type="button"
           onClick={newChat}
@@ -289,15 +379,25 @@ export default function Chat() {
       <div
         ref={containerRef}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto py-7 pr-1"
-        style={{ overscrollBehavior: "contain", scrollbarWidth: "thin" }}
+        style={{
+          overscrollBehavior: "contain",
+          scrollbarWidth: "thin",
+        }}
       >
         {messages.length === 0 && !isLoading && (
           <div className="m-auto text-center motion-safe:animate-[rise_0.5s_ease-out_both]">
             <div className="mb-5 text-5xl text-[#777] motion-safe:animate-[float_5s_ease-in-out_infinite]">
               ◉
             </div>
-            <h1 className="mb-3 text-[clamp(28px,5vw,42px)]">Ask anything.</h1>
-            <p className="text-[#888]">A quiet space for your thoughts and questions.</p>
+
+            <h1 className="mb-3 text-[clamp(28px,5vw,42px)]">
+              Ask anything.
+            </h1>
+
+            <p className="text-[#888]">
+              A quiet space for your thoughts and questions.
+            </p>
+
             <div className="mt-7 flex flex-wrap justify-center gap-2.5">
               {SUGGESTIONS.map((suggestion) => (
                 <button
@@ -324,36 +424,56 @@ export default function Chat() {
               }`}
             >
               <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
-                <span>{message.role === "user" ? "You" : "GhostGPT"}</span>
+                <span>
+                  {message.role === "user" ? "You" : "GhostGPT"}
+                </span>
               </div>
-              <div className={PROSE_CLASSES} dangerouslySetInnerHTML={{ __html: markdownToHtml(message.content) }} />
+
+              <div
+                className={PROSE_CLASSES}
+                dangerouslySetInnerHTML={{
+                  __html: markdownToHtml(message.content),
+                }}
+              />
             </div>
           ))}
 
-          {/* The reply being written: "Thinking" until the first text arrives, then live text. */}
+          {/* Live streaming response */}
           {isLoading && (
             <div className="flex max-w-[85%] flex-col self-start text-sm leading-[1.7] text-[#e5e5e5] motion-safe:animate-[rise_0.25s_ease-out_both]">
               <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
                 <span>GhostGPT</span>
               </div>
+
               {streamed ? (
                 <div
                   className={`${PROSE_CLASSES} ${CURSOR_CLASSES}`}
-                  dangerouslySetInnerHTML={{ __html: markdownToHtml(streamed) }}
+                  dangerouslySetInnerHTML={{
+                    __html: markdownToHtml(streamed),
+                  }}
                 />
               ) : (
-                <div dangerouslySetInnerHTML={{ __html: TYPING_HTML }} />
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: TYPING_HTML,
+                  }}
+                />
               )}
             </div>
           )}
 
           {error && (
-            <div className="self-start text-sm text-[#e59a9a]">Sorry, I couldn&apos;t respond. {error}</div>
+            <div className="self-start text-sm text-[#e59a9a]">
+              Sorry, I couldn&apos;t respond. {error}
+            </div>
           )}
 
           {limitReached && (
             <div className="mx-auto mt-2 max-w-[440px] rounded-[18px] border border-[#333] bg-[#1b1b1b] px-7 py-5 text-center motion-safe:animate-[rise_0.25s_ease-out_both]">
-              <p className="mb-3.5 text-sm text-[#e5e5e5]">You have reached your session limit.</p>
+              <p className="mb-3.5 text-sm text-[#e5e5e5]">
+                You have reached your session limit.
+              </p>
+
               <button
                 type="button"
                 onClick={newChat}
@@ -378,7 +498,11 @@ export default function Chat() {
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
               event.preventDefault();
               sendMessage(input);
             }
@@ -389,6 +513,7 @@ export default function Chat() {
           disabled={limitReached}
           className="max-h-40 flex-1 resize-none border-none bg-transparent p-2.5 text-[15px] text-white outline-none placeholder:text-[#777] disabled:opacity-50"
         />
+
         <button
           type="submit"
           disabled={isLoading || limitReached}
@@ -400,7 +525,10 @@ export default function Chat() {
 
       <footer className="shrink-0 pt-[18px] text-center text-[11px] text-[#666]">
         GhostGPT doesn&apos;t save your chat history.
-        <span className="ml-1.5 max-sm:mt-0.5 max-sm:block">Ghost can make mistakes.</span>
+
+        <span className="ml-1.5 max-sm:mt-0.5 max-sm:block">
+          Ghost can make mistakes.
+        </span>
       </footer>
     </main>
   );
