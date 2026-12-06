@@ -16,8 +16,19 @@ const SUGGESTIONS = [
   { label: "Calmer mornings", prompt: "What are some good habits for a calmer morning routine?" },
 ];
 
-const TYPING_HTML =
-  '<span class="inline-flex h-6 items-center gap-[5px]" aria-label="GhostGPT is typing"><i class="h-1.5 w-1.5 rounded-full bg-[#888] motion-safe:animate-[blink_1.2s_infinite_ease-in-out]"></i><i class="h-1.5 w-1.5 rounded-full bg-[#888] motion-safe:animate-[blink_1.2s_0.15s_infinite_ease-in-out]"></i><i class="h-1.5 w-1.5 rounded-full bg-[#888] motion-safe:animate-[blink_1.2s_0.3s_infinite_ease-in-out]"></i></span>';
+const TYPING_HTML = `
+  <span class="inline-flex items-center gap-2 text-[#888] text-sm" aria-label="GhostGPT is thinking">
+    <span class="relative flex h-3 w-3">
+      <span class="absolute inline-flex h-full w-full rounded-full bg-[#888] opacity-75 motion-safe:animate-[ping_1.5s_cubic-bezier(0,0,0.2,1)_infinite]"></span>
+      <span class="relative inline-flex h-3 w-3 rounded-full bg-[#666]"></span>
+    </span>
+    <span class="motion-safe:animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite]">Thinking</span>
+    <span class="flex gap-0.5">
+      <span class="h-1 w-1 rounded-full bg-[#666] motion-safe:animate-[bounce_1.4s_infinite]"></span>
+      <span class="h-1 w-1 rounded-full bg-[#666] motion-safe:animate-[bounce_1.4s_0.2s_infinite]"></span>
+      <span class="h-1 w-1 rounded-full bg-[#666] motion-safe:animate-[bounce_1.4s_0.4s_infinite]"></span>
+    </span>
+  </span>`;
 
 function scrollToBottom(container: HTMLDivElement | null, force = false) {
   if (!container) return;
@@ -260,7 +271,7 @@ export default function Chat() {
                   <div dangerouslySetInnerHTML={{ __html: TYPING_HTML }} />
                 ) : (
                   <div
-                    className="[&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:ml-[22px] [&_ol]:mb-3 [&_ol]:ml-[22px] [&_li]:mb-1 [&_h4]:mt-3.5 [&_h4]:mb-1.5 [&_h4]:text-[15px] [&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-[#1b1b1b] [&_pre]:px-3.5 [&_pre]:py-3 [&_code]:rounded-[5px] [&_code]:bg-[#252525] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_pre_code]:bg-none [&_pre_code]:p-0"
+                    className={`[&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:ml-[22px] [&_ol]:mb-3 [&_ol]:ml-[22px] [&_li]:mb-1 [&_h4]:mt-3.5 [&_h4]:mb-1.5 [&_h4]:text-[15px] [&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-[#1b1b1b] [&_pre]:px-3.5 [&_pre]:py-3 [&_code]:rounded-[5px] [&_code]:bg-[#252525] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_pre_code]:bg-none [&_pre_code]:p-0 ${isStreaming ? "after:content-[''] after:inline-block after:w-0.5 after:h-4 after:bg-[#888] after:ml-0.5 after:align-middle after:motion-safe:animate-[blink_1s_step-end_infinite]" : ""}`}
                     dangerouslySetInnerHTML={{ __html: markdownToHtml(content) }}
                   />
                 )}
