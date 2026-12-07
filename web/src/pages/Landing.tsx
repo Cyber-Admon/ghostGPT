@@ -167,10 +167,6 @@ export default function Landing() {
           ))}
         </div>
 
-        {/* Privacy reassurance */}
-        <p className="mt-6 text-[13px] leading-relaxed text-muted">
-          No account. No saved history. No memory between conversations.
-        </p>
       </section>
 
       <Footer />
