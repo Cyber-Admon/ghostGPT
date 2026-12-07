@@ -1,7 +1,9 @@
 
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { GHOST_ICON } from "../components/GhostIcon";
+import { useSearchParams } from "react-router-dom";
+import Footer from "../components/Footer";
+import SendButton from "../components/SendButton";
+import SiteHeader from "../components/SiteHeader";
 import {
   type ChatMessage,
   SESSION_MESSAGE_LIMIT,
@@ -27,24 +29,29 @@ const SUGGESTIONS = [
 ];
 
 const TYPING_HTML = `
-  <span class="inline-flex items-center gap-2 text-[#888] text-sm" aria-label="GhostGPT is thinking">
+  <span class="inline-flex items-center gap-2 text-secondary text-sm" role="status" aria-label="GhostGPT is thinking">
     <span class="relative flex h-3 w-3">
-      <span class="absolute inline-flex h-full w-full rounded-full bg-[#888] opacity-75 motion-safe:animate-[ping_1.5s_cubic-bezier(0,0,0.2,1)_infinite]"></span>
-      <span class="relative inline-flex h-3 w-3 rounded-full bg-[#666]"></span>
+      <span class="absolute inline-flex h-full w-full rounded-full bg-muted opacity-75 motion-safe:animate-[ping_1.5s_cubic-bezier(0,0,0.2,1)_infinite]"></span>
+      <span class="relative inline-flex h-3 w-3 rounded-full bg-muted"></span>
     </span>
     <span class="motion-safe:animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite]">Thinking</span>
     <span class="flex gap-0.5">
-      <span class="h-1 w-1 rounded-full bg-[#666] motion-safe:animate-[bounce_1.4s_infinite]"></span>
-      <span class="h-1 w-1 rounded-full bg-[#666] motion-safe:animate-[bounce_1.4s_0.2s_infinite]"></span>
-      <span class="h-1 w-1 rounded-full bg-[#666] motion-safe:animate-[bounce_1.4s_0.4s_infinite]"></span>
+      <span class="h-1 w-1 rounded-full bg-muted motion-safe:animate-[bounce_1.4s_infinite]"></span>
+      <span class="h-1 w-1 rounded-full bg-muted motion-safe:animate-[bounce_1.4s_0.2s_infinite]"></span>
+      <span class="h-1 w-1 rounded-full bg-muted motion-safe:animate-[bounce_1.4s_0.4s_infinite]"></span>
     </span>
   </span>`;
 
 const PROSE_CLASSES =
-  "[&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:ml-[22px] [&_ol]:mb-3 [&_ol]:ml-[22px] [&_li]:mb-1 [&_h4]:mt-3.5 [&_h4]:mb-1.5 [&_h4]:text-[15px] [&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-[#1b1b1b] [&_pre]:px-3.5 [&_pre]:py-3 [&_code]:rounded-[5px] [&_code]:bg-[#252525] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_pre_code]:bg-none [&_pre_code]:p-0";
+  "wrap-anywhere [&_p]:mb-3 [&_p:last-child]:mb-0 [&_ul]:mb-3 [&_ul]:ml-5 [&_ul]:list-disc [&_ol]:mb-3 [&_ol]:ml-5 [&_ol]:list-decimal [&_li]:mb-1 [&_h4]:mt-3.5 [&_h4]:mb-1.5 [&_h4]:font-semibold [&_pre]:mb-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:border [&_pre]:border-surface-border [&_pre]:bg-surface [&_pre]:px-3.5 [&_pre]:py-3 [&_code]:rounded [&_code]:bg-divider [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[13px] [&_pre_code]:bg-transparent [&_pre_code]:p-0";
 
 const CURSOR_CLASSES =
-  "after:content-[''] after:inline-block after:w-0.5 after:h-4 after:bg-[#888] after:ml-0.5 after:align-middle after:motion-safe:animate-[blink_1s_step-end_infinite]";
+  "after:content-[''] after:inline-block after:w-0.5 after:h-4 after:bg-accent after:ml-0.5 after:align-middle after:motion-safe:animate-[blink_1s_step-end_infinite]";
+
+const MESSAGE_CLASSES =
+  "flex flex-col text-[15px] leading-relaxed motion-safe:animate-[rise_0.25s_ease-out_both]";
+
+const ASSISTANT_MESSAGE_CLASSES = "max-w-full self-start text-control-text";
 
 function scrollToBottom(
   container: HTMLDivElement | null,
@@ -108,29 +115,31 @@ export default function Chat() {
 
   // Mobile viewport handling.
   useEffect(() => {
-    if (!window.visualViewport) return;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
 
     const syncHeight = () => {
+      const container = containerRef.current;
+      const atBottom = container &&
+        container.scrollHeight - container.scrollTop - container.clientHeight < 4;
+
       document.documentElement.style.setProperty(
         "--app-height",
-        `${window.visualViewport!.height}px`,
+        `${viewport.height}px`,
       );
 
+      if (atBottom) scrollToBottom(container, true);
       window.scrollTo(0, 0);
     };
 
-    window.visualViewport.addEventListener(
-      "resize",
-      syncHeight,
-    );
-
+    viewport.addEventListener("resize", syncHeight);
+    window.addEventListener("resize", syncHeight);
     syncHeight();
 
     return () => {
-      window.visualViewport?.removeEventListener(
-        "resize",
-        syncHeight,
-      );
+      viewport.removeEventListener("resize", syncHeight);
+      window.removeEventListener("resize", syncHeight);
+      document.documentElement.style.removeProperty("--app-height");
     };
   }, []);
 
@@ -351,60 +360,38 @@ export default function Chat() {
   }
 
   return (
-    <main
-      className="mx-auto flex max-w-[900px] flex-col px-4 py-6 sm:px-6"
-      style={{ height: "var(--app-height, 100dvh)" }}
-    >
-      <header className="flex shrink-0 items-center justify-between">
-        <Link
-          to="/"
-          className="flex items-center gap-2.5 text-xl font-bold text-white"
-        >
-          <span className="block h-[30px] w-[30px] text-white">
-            {GHOST_ICON}
-          </span>
-
-          GhostGPT
-        </Link>
-
+    <main className="app-scroll chat-layout flex flex-col overflow-y-auto bg-black text-white">
+      <SiteHeader>
         <button
           type="button"
           onClick={newChat}
-          className="rounded-full border border-[#333] bg-[#222] px-4 py-2.5 text-sm text-white transition-colors hover:border-[#444] hover:bg-[#2b2b2b]"
+          className="header-action interaction-focus"
         >
           + New chat
         </button>
-      </header>
+      </SiteHeader>
 
       <div
         ref={containerRef}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto py-7 pr-1"
-        style={{
-          overscrollBehavior: "contain",
-          scrollbarWidth: "thin",
-        }}
+        className="app-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
       >
         {messages.length === 0 && !isLoading && (
-          <div className="m-auto text-center motion-safe:animate-[rise_0.5s_ease-out_both]">
-            <div className="mb-5 text-5xl text-[#777] motion-safe:animate-[float_5s_ease-in-out_infinite]">
-              ◉
-            </div>
-
-            <h1 className="mb-3 text-[clamp(28px,5vw,42px)]">
+          <div className="m-auto w-full max-w-[760px] px-6 py-6 text-center motion-safe:animate-[rise_0.5s_ease-out_both] sm:px-10">
+            <h1 className="mb-3 text-[clamp(30px,5.4vw,46px)] leading-[1.1] font-semibold tracking-tight">
               Ask anything.
             </h1>
 
-            <p className="text-[#888]">
+            <p className="text-[15px] text-secondary">
               A quiet space for your thoughts and questions.
             </p>
 
-            <div className="mt-7 flex flex-wrap justify-center gap-2.5">
+            <div className="mt-6 flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((suggestion) => (
                 <button
                   key={suggestion.label}
                   type="button"
                   onClick={() => sendMessage(suggestion.prompt)}
-                  className="rounded-full border border-[#2e2e2e] bg-[#1b1b1b] px-4 py-2.5 text-[13px] text-[#cfcfcf] transition-colors hover:border-[#444] hover:bg-[#242424]"
+                  className="prompt-chip interaction-focus"
                 >
                   {suggestion.label}
                 </button>
@@ -413,20 +400,18 @@ export default function Chat() {
           </div>
         )}
 
-        <div className="mt-auto flex flex-col gap-[22px]">
+        <div className="mx-auto mt-auto flex w-full max-w-[760px] flex-col gap-6 px-6 pb-4 sm:px-10">
           {messages.map((message, index) => (
             <div
               key={`${message.role}-${index}`}
-              className={`flex max-w-[85%] flex-col text-sm leading-[1.7] motion-safe:animate-[rise_0.25s_ease-out_both] ${
+              className={`${MESSAGE_CLASSES} ${
                 message.role === "user"
-                  ? "self-end rounded-[18px_18px_4px_18px] bg-[#252525] px-[18px] py-3.5"
-                  : "self-start text-[#e5e5e5]"
+                  ? "max-w-[85%] self-end rounded-2xl border border-surface-border bg-surface px-4 py-3"
+                  : ASSISTANT_MESSAGE_CLASSES
               }`}
             >
-              <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
-                <span>
-                  {message.role === "user" ? "You" : "GhostGPT"}
-                </span>
+              <div className="mb-1.5 text-xs font-medium text-secondary">
+                {message.role === "user" ? "You" : "GhostGPT"}
               </div>
 
               <div
@@ -440,9 +425,9 @@ export default function Chat() {
 
           {/* Live streaming response */}
           {isLoading && (
-            <div className="flex max-w-[85%] flex-col self-start text-sm leading-[1.7] text-[#e5e5e5] motion-safe:animate-[rise_0.25s_ease-out_both]">
-              <div className="mb-1.5 flex items-center gap-2 text-[11px] text-[#777]">
-                <span>GhostGPT</span>
+            <div className={`${MESSAGE_CLASSES} ${ASSISTANT_MESSAGE_CLASSES}`}>
+              <div className="mb-1.5 text-xs font-medium text-secondary">
+                GhostGPT
               </div>
 
               {streamed ? (
@@ -463,21 +448,22 @@ export default function Chat() {
           )}
 
           {error && (
-            <div className="self-start text-sm text-[#e59a9a]">
+            <div role="alert" className="self-start rounded-2xl border border-surface-border bg-surface px-4 py-3 text-sm text-control-text">
+              <span aria-hidden="true" className="mr-2 inline-block size-1.5 rounded-full bg-accent align-middle" />
               Sorry, I couldn&apos;t respond. {error}
             </div>
           )}
 
           {limitReached && (
-            <div className="mx-auto mt-2 max-w-[440px] rounded-[18px] border border-[#333] bg-[#1b1b1b] px-7 py-5 text-center motion-safe:animate-[rise_0.25s_ease-out_both]">
-              <p className="mb-3.5 text-sm text-[#e5e5e5]">
+            <div className="mx-auto max-w-[440px] rounded-2xl border border-surface-border bg-surface px-6 py-4 text-center motion-safe:animate-[rise_0.25s_ease-out_both]">
+              <p className="mb-3 text-sm text-control-text">
                 You have reached your session limit.
               </p>
 
               <button
                 type="button"
                 onClick={newChat}
-                className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-transform hover:-translate-y-px"
+                className="header-action interaction-focus"
               >
                 Start a new chat
               </button>
@@ -486,50 +472,46 @@ export default function Chat() {
         </div>
       </div>
 
-      <form
-        className="flex shrink-0 items-end gap-3 rounded-[18px] border border-[#333] bg-[#1b1b1b] p-3 transition-colors focus-within:border-[#5a5a5a]"
-        onSubmit={(event) => {
-          event.preventDefault();
-          sendMessage(input);
-        }}
-      >
-        <textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              sendMessage(input);
-            }
+      <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pb-3 sm:px-10">
+        <form
+          className="composer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            sendMessage(input);
           }}
-          placeholder="Ask GhostGPT anything..."
-          rows={1}
-          maxLength={10000}
-          disabled={limitReached}
-          className="max-h-40 flex-1 resize-none border-none bg-transparent p-2.5 text-[15px] text-white outline-none placeholder:text-[#777] disabled:opacity-50"
-        />
-
-        <button
-          type="submit"
-          disabled={isLoading || limitReached}
-          className="h-10 w-10 shrink-0 rounded-full bg-white text-[22px] text-black transition-transform hover:not-disabled:scale-105 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          ↑
-        </button>
-      </form>
+          <div className="flex items-end gap-3 px-3.5 py-2.5">
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  sendMessage(input);
+                }
+              }}
+              placeholder="Ask GhostGPT anything..."
+              aria-label="Ask GhostGPT anything"
+              rows={1}
+              maxLength={10000}
+              disabled={limitReached}
+              className="app-scroll chat-composer-field composer-field resize-none py-1.5 max-sm:text-base disabled:opacity-50"
+            />
 
-      <footer className="shrink-0 pt-[18px] text-center text-[11px] text-[#666]">
-        GhostGPT doesn&apos;t save your chat history.
+            <SendButton disabled={isLoading || limitReached} />
+          </div>
+        </form>
 
-        <span className="ml-1.5 max-sm:mt-0.5 max-sm:block">
-          Ghost can make mistakes.
-        </span>
-      </footer>
+        <p className="mt-2 text-center text-[11px] text-muted">
+          GhostGPT doesn&apos;t save your chat history. Ghost can make mistakes.
+        </p>
+      </div>
+      <Footer compact />
     </main>
   );
 }
