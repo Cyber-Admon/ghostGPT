@@ -6,6 +6,7 @@ import SendButton from "../components/SendButton";
 import SiteHeader from "../components/SiteHeader";
 import {
   type ChatMessage,
+  type ChatSource,
   SESSION_MESSAGE_LIMIT,
   errorMessage,
   markdownToHtml,
@@ -79,6 +80,7 @@ export default function Chat() {
   const [isLoading, setIsLoading] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
   const [streamed, setStreamed] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState("");
   const [initialPromptSent, setInitialPromptSent] = useState(false);
 
@@ -90,6 +92,7 @@ export default function Chat() {
   const messagesRef = useRef<ChatMessage[]>([]);
   const loadingRef = useRef(false);
   const chatIdRef = useRef(0);
+  const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -164,6 +167,7 @@ export default function Chat() {
 
   function newChat() {
     chatIdRef.current += 1;
+    requestRef.current?.abort();
 
     setMessages([]);
     messagesRef.current = [];
@@ -174,6 +178,7 @@ export default function Chat() {
 
     setLimitReached(false);
     setStreamed("");
+    setIsSearching(false);
     setError("");
 
     requestAnimationFrame(() => {
@@ -192,12 +197,15 @@ export default function Chat() {
     }
 
     const chatId = chatIdRef.current;
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     loadingRef.current = true;
 
     setIsLoading(true);
     setError("");
     setStreamed("");
+    setIsSearching(false);
     setInput("");
 
     const next: ChatMessage[] = [
@@ -214,12 +222,13 @@ export default function Chat() {
     try {
       const response = await fetch(API_URL, {
         method: "POST",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           "Accept": "text/event-stream",
         },
         body: JSON.stringify({
-          messages: next,
+          messages: next.map(({ role, content }) => ({ role, content })),
         }),
       });
 
@@ -244,6 +253,7 @@ export default function Chat() {
 
       let buffer = "";
       let full = "";
+      let sources: ChatSource[] | undefined;
 
       function processEvent(event: string) {
         const dataLines = event
@@ -263,7 +273,14 @@ export default function Chat() {
           throw new Error(payload.error);
         }
 
+        if (payload.status === "searching" || payload.status === "thinking") {
+          setIsSearching(payload.status === "searching");
+        }
+        if (payload.done && Array.isArray(payload.sources)) {
+          sources = payload.sources;
+        }
         if (typeof payload.text === "string") {
+          setIsSearching(false);
           full += payload.text;
 
           // Render each incoming chunk immediately.
@@ -322,6 +339,7 @@ export default function Chat() {
         {
           role: "assistant",
           content: full,
+          sources,
         },
       ];
 
@@ -349,6 +367,7 @@ export default function Chat() {
 
     } finally {
       if (chatId === chatIdRef.current) {
+        requestRef.current = null;
         loadingRef.current = false;
         setIsLoading(false);
 
@@ -420,6 +439,25 @@ export default function Chat() {
                   __html: markdownToHtml(message.content),
                 }}
               />
+              {message.sources?.length ? (
+                <div className="mt-3 text-sm text-secondary">
+                  <p className="font-medium">Sources</p>
+                  <ul className="mt-1 space-y-1">
+                    {message.sources.map(({ id, title, url }) => (
+                      <li key={id} className="wrap-anywhere">
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="interaction-focus underline underline-offset-2 hover:text-white"
+                        >
+                          [{id}] {title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
           ))}
 
@@ -437,13 +475,13 @@ export default function Chat() {
                     __html: markdownToHtml(streamed),
                   }}
                 />
-              ) : (
+              ) : !isSearching ? (
                 <div
                   dangerouslySetInnerHTML={{
                     __html: TYPING_HTML,
                   }}
                 />
-              )}
+              ) : null}
             </div>
           )}
 
@@ -473,6 +511,9 @@ export default function Chat() {
       </div>
 
       <div className="mx-auto w-full max-w-[760px] shrink-0 px-6 pb-3 sm:px-10">
+        {isLoading && isSearching && (
+          <p className="mb-2 text-sm text-secondary" role="status">Searching the web…</p>
+        )}
         <form
           className="composer"
           onSubmit={(event) => {
@@ -508,7 +549,7 @@ export default function Chat() {
         </form>
 
         <p className="mt-2 text-center text-[11px] text-muted">
-          GhostGPT doesn&apos;t save your chat history. Ghost can make mistakes.
+          GhostGPT doesn&apos;t save your chat history and can make mistakes. Web lookups send search terms to Brave Search.
         </p>
       </div>
       <Footer compact />

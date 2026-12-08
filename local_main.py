@@ -5,11 +5,10 @@ so you can test the API locally without deploying to Cloudflare.
 
 Run from repo root:
     $env:GEMINI_API_KEY = "your-api-key-here"
+    # Optional: set BRAVE_SEARCH_API_KEY to enable web search.
     uvicorn local_main:app --port 8787 --reload
 """
 
-import codecs
-import json
 import os
 import time
 
@@ -18,9 +17,10 @@ from fastapi.responses import StreamingResponse
 import httpx
 from pydantic import BaseModel, Field
 
+from src.chat_service import stream_chat
+
 DEFAULT_MODEL = "gemini-3.8-flash"
 
-MAX_CONTINUATIONS = 1
 CONTINUE_PROMPT = """
     Continue exactly where you left off.
     Do not repeat anything you already said and do not add any preamble.
@@ -131,97 +131,27 @@ class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=30)
 
 
-def sse(payload: dict) -> str:
-    return f"data: {json.dumps(payload)}\n\n"
+async def stream_chunks(url: str, api_key: str, body: dict):
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        async with client.stream(
+            "POST",
+            url,
+            headers={"x-goog-api-key": api_key},
+            json=body,
+        ) as upstream:
+            upstream.raise_for_status()
+            async for chunk in upstream.aiter_text():
+                yield chunk
 
 
-async def stream_once(url: str, api_key: str, body: dict):
-    """One Gemini call. Yields ("text", str) chunks, then ("finish", reason).
-    On failure yields ("error", message) instead."""
-    try:
-        async with httpx.AsyncClient() as client:
-            upstream = await client.post(
-                url,
-                headers={
-                    "x-goog-api-key": api_key,
-                    "content-type": "application/json",
-                },
-                json=body,
-                timeout=60.0,
-            )
-
-        if upstream.status_code >= 400:
-            print("Gemini API error:", upstream.text[:500])
-            yield ("error", "GhostGPT could not get a response. Try again.")
-            return
-
-        # Gemini streaming returns SSE lines like:  data: {"candidates":[...]}
-        buffer = ""
-        async for chunk in upstream.aiter_text():
-            buffer += chunk
-            while "\n\n" in buffer:
-                block, buffer = buffer.split("\n\n", 1)
-                if not block.startswith("data:"):
-                    continue
-                try:
-                    data = json.loads(block[5:].strip())
-                except json.JSONDecodeError:
-                    continue
-                for candidate in data.get("candidates", [])[:1]:
-                    parts = candidate.get("content", {}).get("parts", [])
-                    candidate_text = "".join(p.get("text", "") for p in parts if "text" in p)
-                    if candidate_text:
-                        yield ("text", candidate_text)
-                    if candidate.get("finishReason"):
-                        yield ("finish", candidate["finishReason"])
-                        return
-
-        yield ("finish", None)
-
-    except Exception as error:
-        print("Gemini stream failed:", repr(error))
-        yield ("error", "Could not connect to the AI service.")
-
-
-async def stream_gemini(url: str, api_key: str, body: dict):
-    original_contents = body["contents"]
-    answer = ""
-
-    for _ in range(MAX_CONTINUATIONS + 1):
-        finish = None
-        round_text = ""
-
-        async for kind, value in stream_once(url, api_key, body):
-            if kind == "text":
-                if needs_space_before(answer, value):
-                    answer += " "
-                    yield sse({"text": " "})
-                round_text += value
-                yield sse({"text": value})
-            elif kind == "finish":
-                finish = value
-            else:  # error
-                yield sse({"error": value})
-                return
-
-        answer += round_text
-
-        if finish != "MAX_TOKENS" or not round_text:
-            break
-
-        body = {
-            **body,
-            "contents": [
-                *original_contents,
-                {"role": "model", "parts": [{"text": answer}]},
-                {"role": "user", "parts": [{"text": CONTINUE_PROMPT}]},
-            ],
-        }
-
-    if answer:
-        yield sse({"done": True})
-    else:
-        yield sse({"error": "The AI returned an empty response."})
+async def fetch_search_json(url: str, api_key: str):
+    async with httpx.AsyncClient(timeout=12.0) as client:
+        response = await client.get(
+            url,
+            headers={"Accept": "application/json", "X-Subscription-Token": api_key},
+        )
+        response.raise_for_status()
+        return response.json()
 
 
 @app.post("/ghostgpt/api/chat")
@@ -256,7 +186,16 @@ async def chat(payload: ChatRequest, request: Request):
     )
 
     return StreamingResponse(
-        stream_gemini(url, os.environ["GEMINI_API_KEY"], body),
+        stream_chat(
+            stream_chunks,
+            fetch_search_json,
+            url,
+            os.environ["GEMINI_API_KEY"],
+            body,
+            os.environ.get("BRAVE_SEARCH_API_KEY"),
+            CONTINUE_PROMPT,
+            needs_space_before,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
