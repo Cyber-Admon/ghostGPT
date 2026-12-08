@@ -15,9 +15,8 @@ import time
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 import httpx
-from pydantic import BaseModel, Field
 
-from src.chat_service import stream_chat
+from src.chat_service import ChatRequest, stream_chat
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 
@@ -120,15 +119,6 @@ async def enforce_rate_limit(request: Request) -> None:
 
     if not _fallback_allow(ip):
         raise _too_many_requests()
-
-
-class Message(BaseModel):
-    role: str
-    content: str = Field(min_length=1, max_length=10000)
-
-
-class ChatRequest(BaseModel):
-    messages: list[Message] = Field(min_length=1, max_length=30)
 
 
 async def stream_chunks(url: str, api_key: str, body: dict):

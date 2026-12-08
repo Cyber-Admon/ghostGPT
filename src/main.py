@@ -7,10 +7,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from js import AbortSignal, Object, fetch as js_fetch
 from pyodide.ffi import to_js
-from pydantic import BaseModel, Field
 from workers import asgi
 
-from chat_service import stream_chat
+from chat_service import ChatRequest, stream_chat
 
 
 DEFAULT_MODEL = "gemini-3.8-flash"
@@ -164,16 +163,6 @@ async def enforce_rate_limit(request: Request, env) -> None:
 
     if not allowed:
         raise _too_many_requests()
-
-
-# Request models
-class Message(BaseModel):
-    role: str
-    content: str = Field(min_length=1, max_length=10000)
-
-
-class ChatRequest(BaseModel):
-    messages: list[Message] = Field(min_length=1, max_length=30)
 
 
 async def stream_chunks(url: str, api_key: str, body: dict):

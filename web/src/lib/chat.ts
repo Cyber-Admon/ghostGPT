@@ -12,7 +12,7 @@ export type ChatMessage = {
   sources?: ChatSource[];
 };
 
-export const SESSION_MESSAGE_LIMIT = 30;
+export const SESSION_REQUEST_LIMIT = 30;
 
 export function escapeHtml(text: string): string {
   return text
