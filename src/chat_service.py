@@ -5,6 +5,7 @@ from urllib.parse import urlencode, urlsplit
 
 
 MAX_SEARCHES = 5
+MAX_REPLY_TOKENS = 4_000
 SEARCH_TOOL = {
     "functionDeclarations": [{
         "name": "web_search",
@@ -102,18 +103,21 @@ async def stream_chat(
     sources = {}
     answer = ""
     continued = False
+    remaining_tokens = MAX_REPLY_TOKENS
 
     if search_key:
         body["tools"] = [SEARCH_TOOL]
         body["system_instruction"] = {
             "parts": [*body["system_instruction"]["parts"], {"text": SEARCH_PROMPT}],
         }
-        # Give the model room for tool selection and a sourced answer.
-        body["generationConfig"] = {**body["generationConfig"], "maxOutputTokens": 2048}
 
     try:
         while True:
+            body["generationConfig"] = {
+                **body["generationConfig"], "maxOutputTokens": remaining_tokens,
+            }
             parts = []
+            candidate_tokens = None
             finish = None
             round_text = ""
             calls = []
@@ -135,9 +139,22 @@ async def stream_chat(
                             yield sse({"text": " "})
                             round_text += " "
                         round_text += text
+                        candidate_tokens = None
                         yield sse({"text": text})
 
+                usage = event.get("usageMetadata", {})
+                if "candidatesTokenCount" in usage:
+                    candidate_tokens = usage["candidatesTokenCount"]
+
             answer += round_text
+            if round_text:
+                # Use the last count reported at or after the final text chunk.
+                # Without that count, another generation could exceed the cap.
+                if type(candidate_tokens) is not int or candidate_tokens <= 0:
+                    break
+                remaining_tokens -= candidate_tokens
+                if remaining_tokens <= 0:
+                    break
             if calls and search_key and "toolConfig" not in body:
                 responses = []
                 searched = False
