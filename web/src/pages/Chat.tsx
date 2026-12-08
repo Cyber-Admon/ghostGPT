@@ -6,7 +6,7 @@ import SiteHeader from "../components/SiteHeader";
 import {
   type ChatMessage,
   type ChatSource,
-  SESSION_MESSAGE_LIMIT,
+  SESSION_REQUEST_LIMIT,
   errorMessage,
   markdownToHtml,
 } from "../lib/chat";
@@ -72,19 +72,19 @@ function scrollToBottom(
 }
 
 function sessionLimitReached(messages: ChatMessage[]) {
-  return messages.length >= SESSION_MESSAGE_LIMIT;
+  return messages.filter(({ role }) => role === "user").length >= SESSION_REQUEST_LIMIT;
 }
 
 export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [limitReached, setLimitReached] = useState(false);
   const [streamed, setStreamed] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState("");
   const [replyIndex, setReplyIndex] = useState<number | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ index: number; label: string } | null>(null);
+  const limitReached = sessionLimitReached(messages);
   const isReplacingReply = replyIndex !== null && replyIndex < messages.length;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -169,7 +169,6 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
     setIsLoading(false);
     loadingRef.current = false;
 
-    setLimitReached(false);
     setStreamed("");
     setIsSearching(false);
     setError("");
@@ -184,12 +183,7 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
   function sendMessage(prompt: string) {
     const userMessage = prompt.trim();
 
-    if (!userMessage || loadingRef.current) return;
-
-    if (sessionLimitReached(messagesRef.current)) {
-      setLimitReached(true);
-      return;
-    }
+    if (!userMessage || loadingRef.current || sessionLimitReached(messagesRef.current)) return;
 
     setInput("");
     void requestReply([...messagesRef.current, { role: "user", content: userMessage }]);
@@ -364,10 +358,6 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
 
       setMessages(withReply);
       setStreamed("");
-
-      if (sessionLimitReached(withReply)) {
-        setLimitReached(true);
-      }
 
     } catch (caught) {
       if (chatId !== chatIdRef.current) return;
@@ -549,7 +539,7 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
           {limitReached && (
             <div className="mx-auto max-w-[440px] rounded-2xl border border-surface-border bg-surface px-6 py-4 text-center motion-safe:animate-[rise_0.25s_ease-out_both]">
               <p className="mb-3 text-sm text-control-text">
-                You have reached your session limit.
+                You&apos;ve sent {SESSION_REQUEST_LIMIT} requests in this chat.
               </p>
 
               <button
