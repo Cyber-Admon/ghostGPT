@@ -1,5 +1,5 @@
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import Footer from "../components/Footer";
 import SendButton from "../components/SendButton";
 import SiteHeader from "../components/SiteHeader";
@@ -12,6 +12,8 @@ import {
 } from "../lib/chat";
 
 const API_URL = "/ghostgpt/api/chat";
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_MOVE_PX = 10;
 
 const SUGGESTIONS = [
   {
@@ -124,6 +126,7 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
   const [replyIndex, setReplyIndex] = useState<number | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ index: number; label: string } | null>(null);
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
+  const [revealedPrompt, setRevealedPrompt] = useState<ChatMessage | null>(null);
   const limitReached = sessionLimitReached(messages);
   const hasReply = replyIndex !== null && messages[replyIndex]?.role === "assistant";
   const hasLaterMessages = replyIndex !== null && (hasReply ? replyIndex + 1 : replyIndex) < messages.length;
@@ -135,6 +138,15 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
   const loadingRef = useRef(false);
   const chatIdRef = useRef(0);
   const requestRef = useRef<AbortController | null>(null);
+  const promptPressRef = useRef<{
+    message: ChatMessage;
+    pointerId: number;
+    x: number;
+    y: number;
+    timer: number;
+  } | null>(null);
+
+  useEffect(() => () => window.clearTimeout(promptPressRef.current?.timer), []);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -194,6 +206,42 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
     if (!hasLaterMessages && editing === null) scrollToBottom(containerRef.current);
   }, [messages.length, limitReached, streamed, hasLaterMessages, editing]);
 
+  function clearPromptPress() {
+    window.clearTimeout(promptPressRef.current?.timer);
+    promptPressRef.current = null;
+  }
+
+  function startPromptPress(event: ReactPointerEvent<HTMLDivElement>, message: ChatMessage) {
+    if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+    clearPromptPress();
+    if (!event.isPrimary || event.button !== 0) return;
+
+    promptPressRef.current = {
+      message,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      timer: window.setTimeout(() => {
+        promptPressRef.current = null;
+        setRevealedPrompt(message);
+      }, LONG_PRESS_MS),
+    };
+  }
+
+  function movePromptPress(event: ReactPointerEvent<HTMLDivElement>) {
+    const press = promptPressRef.current;
+    if (!press || press.pointerId !== event.pointerId) return;
+
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_MOVE_PX) {
+      clearPromptPress();
+      if (revealedPrompt === press.message) setRevealedPrompt(null);
+    }
+  }
+
+  function endPromptPress(event: ReactPointerEvent<HTMLDivElement>) {
+    if (promptPressRef.current?.pointerId === event.pointerId) clearPromptPress();
+  }
+
   function stopReply() {
     chatIdRef.current += 1;
     requestRef.current?.abort();
@@ -208,6 +256,8 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
 
   function newChat() {
     stopReply();
+    clearPromptPress();
+    setRevealedPrompt(null);
     setMessages([]);
     messagesRef.current = [];
     setInput("");
@@ -242,6 +292,8 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
     if (prompt?.role !== "user") return;
 
     stopReply();
+    clearPromptPress();
+    setRevealedPrompt(null);
     setCopyFeedback(null);
     setEditing((draft) => draft?.index === index ? draft : { index, text: prompt.content });
   }
@@ -451,7 +503,18 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
   }
 
   return (
-    <main className="app-scroll chat-layout flex flex-col overflow-y-auto bg-black text-white">
+    <main
+      className="app-scroll chat-layout flex flex-col overflow-y-auto bg-black text-white"
+      onPointerDownCapture={(event) => {
+        if (
+          revealedPrompt &&
+          event.target instanceof Element &&
+          !event.target.closest("[data-prompt-actions-revealed]")
+        ) {
+          setRevealedPrompt(null);
+        }
+      }}
+    >
       <SiteHeader>
         <button
           type="button"
@@ -496,6 +559,8 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
             const isPrompt = message.role === "user";
             const draft = isPrompt && editing?.index === index ? editing : null;
             const isEditingPrompt = draft !== null && !isLoading;
+            const pressable = isPrompt && !isEditingPrompt;
+            const actionsRevealed = revealedPrompt === message;
             const isRetrying = isLoading && !isPrompt && index === replyIndex;
             const isReplyForPrompt = isPrompt && index + 1 === replyIndex;
             const promptError = isReplyForPrompt ? error : "";
@@ -506,8 +571,28 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
 
             return (
               <Fragment key={`${message.role}-${index}`}>
-                <div className={`${MESSAGE_CLASSES} ${isPrompt ? "max-w-[85%] self-end" : ASSISTANT_MESSAGE_CLASSES}`}>
-                  <div className={isPrompt ? "rounded-2xl border border-surface-border bg-surface px-4 py-3" : undefined}>
+                <div
+                  className={`${MESSAGE_CLASSES} ${isPrompt ? "prompt-message max-w-[85%] self-end" : ASSISTANT_MESSAGE_CLASSES}`}
+                  data-prompt-actions-revealed={actionsRevealed ? "" : undefined}
+                >
+                  <div
+                    className={isPrompt
+                      ? `rounded-2xl border border-surface-border bg-surface px-4 py-3 ${pressable ? "prompt-pressable" : ""}`
+                      : undefined}
+                    onPointerDown={pressable ? (event) => startPromptPress(event, message) : undefined}
+                    onPointerMove={pressable ? movePromptPress : undefined}
+                    onPointerUp={pressable ? endPromptPress : undefined}
+                    onPointerCancel={pressable ? endPromptPress : undefined}
+                    onPointerLeave={pressable ? endPromptPress : undefined}
+                    onContextMenu={pressable ? (event) => {
+                      if ("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "mouse") return;
+                      if (promptPressRef.current?.message === message || actionsRevealed) {
+                        event.preventDefault();
+                        clearPromptPress();
+                        setRevealedPrompt(message);
+                      }
+                    } : undefined}
+                  >
                     <div className="mb-1.5 text-xs font-medium text-secondary">
                       {isPrompt ? "You" : "GhostGPT"}
                     </div>
@@ -580,7 +665,7 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
                   </div>
 
                   {!isEditingPrompt && (
-                    <div className={`mt-1 flex flex-wrap items-center gap-1 ${isPrompt ? "justify-end" : ""}`}>
+                    <div className={`mt-1 flex flex-wrap items-center gap-1 ${isPrompt ? "prompt-actions justify-end" : ""}`}>
                       <MessageAction
                         icon="copy"
                         label={isPrompt ? "Copy prompt" : "Copy answer"}

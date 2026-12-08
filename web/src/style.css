@@ -28,6 +28,31 @@
     @apply rounded-full border border-chip-border bg-surface px-4 py-2 text-[13px] text-secondary transition-colors hover:border-focus-border hover:text-white;
   }
 
+  .prompt-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .prompt-message[data-prompt-actions-revealed] > .prompt-actions,
+  .prompt-message:has(:focus-visible) > .prompt-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .prompt-message:hover > .prompt-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .prompt-pressable {
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+  }
+
   .composer {
     @apply rounded-2xl border border-surface-border bg-surface p-1.5 transition-colors focus-within:border-focus-border;
   }
