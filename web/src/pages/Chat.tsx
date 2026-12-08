@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Footer from "../components/Footer";
 import SendButton from "../components/SendButton";
 import SiteHeader from "../components/SiteHeader";
@@ -52,8 +52,47 @@ const MESSAGE_CLASSES =
   "flex flex-col text-[15px] leading-relaxed motion-safe:animate-[rise_0.25s_ease-out_both]";
 
 const ASSISTANT_MESSAGE_CLASSES = "max-w-full self-start text-control-text";
-const REPLY_ACTION_CLASSES =
-  "interaction-focus rounded-md px-2 py-1.5 text-xs text-secondary hover:bg-surface hover:text-white disabled:opacity-50";
+const ACTION_ICONS = {
+  retry: "M20 7v5h-5m5 0a8 8 0 1 0-2 5.3",
+  copy: "M8 8h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM16 4H5a1 1 0 0 0-1 1v11",
+  edit: "m3 21 1.4-5.6L16.7 3.1a2 2 0 0 1 2.8 0l1.4 1.4a2 2 0 0 1 0 2.8L8.6 19.6 3 21Zm12-16 4 4",
+};
+
+function MessageAction({
+  icon, label, onClick, disabled,
+}: {
+  icon: keyof typeof ACTION_ICONS;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="interaction-focus grid size-9 place-items-center rounded-md text-secondary hover:bg-surface hover:text-white disabled:opacity-50"
+    >
+      <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d={ACTION_ICONS[icon]} />
+      </svg>
+    </button>
+  );
+}
+
+function StreamingReply({ text, isSearching }: { text: string; isSearching: boolean }) {
+  if (text) {
+    return (
+      <div
+        className={`${PROSE_CLASSES} ${CURSOR_CLASSES}`}
+        dangerouslySetInnerHTML={{ __html: markdownToHtml(text) }}
+      />
+    );
+  }
+  return isSearching ? null : <div dangerouslySetInnerHTML={{ __html: TYPING_HTML }} />;
+}
 
 function scrollToBottom(
   container: HTMLDivElement | null,
@@ -84,8 +123,10 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
   const [error, setError] = useState("");
   const [replyIndex, setReplyIndex] = useState<number | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ index: number; label: string } | null>(null);
+  const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const limitReached = sessionLimitReached(messages);
-  const isReplacingReply = replyIndex !== null && replyIndex < messages.length;
+  const hasReply = replyIndex !== null && messages[replyIndex]?.role === "assistant";
+  const hasLaterMessages = replyIndex !== null && (hasReply ? replyIndex + 1 : replyIndex) < messages.length;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -149,30 +190,28 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, [input]);
 
-  // Keep the chat scrolled to the latest content.
   useEffect(() => {
-    scrollToBottom(containerRef.current, true);
-  }, [messages.length, limitReached]);
+    if (!hasLaterMessages && editing === null) scrollToBottom(containerRef.current);
+  }, [messages.length, limitReached, streamed, hasLaterMessages, editing]);
 
-  useEffect(() => {
-    if (!isReplacingReply) scrollToBottom(containerRef.current);
-  }, [streamed, isReplacingReply]);
-
-  function newChat() {
+  function stopReply() {
     chatIdRef.current += 1;
     requestRef.current?.abort();
-
-    setMessages([]);
-    messagesRef.current = [];
-
-    setInput("");
-    setIsLoading(false);
+    requestRef.current = null;
     loadingRef.current = false;
-
+    setIsLoading(false);
     setStreamed("");
     setIsSearching(false);
     setError("");
     setReplyIndex(null);
+  }
+
+  function newChat() {
+    stopReply();
+    setMessages([]);
+    messagesRef.current = [];
+    setInput("");
+    setEditing(null);
     setCopyFeedback(null);
 
     requestAnimationFrame(() => {
@@ -183,20 +222,44 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
   function sendMessage(prompt: string) {
     const userMessage = prompt.trim();
 
-    if (!userMessage || loadingRef.current || sessionLimitReached(messagesRef.current)) return;
+    if (!userMessage || editing || loadingRef.current || sessionLimitReached(messagesRef.current)) return;
 
     setInput("");
     void requestReply([...messagesRef.current, { role: "user", content: userMessage }]);
+    requestAnimationFrame(() => scrollToBottom(containerRef.current, true));
   }
 
-  function retryReply(index: number) {
+  function retryPrompt(index: number) {
+    if (editing) return;
     const current = messagesRef.current;
-    if (current[index - 1]?.role === "user") {
-      void requestReply(current.slice(0, index), current);
+    if (current[index]?.role === "user") {
+      void requestReply(current.slice(0, index + 1), current);
     }
   }
 
-  async function copyReply(message: ChatMessage, index: number) {
+  function editPrompt(index: number) {
+    const prompt = messagesRef.current[index];
+    if (prompt?.role !== "user") return;
+
+    stopReply();
+    setCopyFeedback(null);
+    setEditing((draft) => draft?.index === index ? draft : { index, text: prompt.content });
+  }
+
+  function resendPrompt() {
+    if (!editing || loadingRef.current) return;
+    const content = editing.text.trim();
+    if (!content) return;
+
+    const current = messagesRef.current;
+    const context: ChatMessage[] = [
+      ...current.slice(0, editing.index),
+      { role: "user", content },
+    ];
+    void requestReply(context, current);
+  }
+
+  async function copyMessage(message: ChatMessage, index: number) {
     const chatId = chatIdRef.current;
     const sourceLinks = message.sources?.map(({ id, title, url }) => `[${id}] ${title} — ${url}`);
     const text = sourceLinks?.length
@@ -352,11 +415,13 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
       }
 
       const withReply = [...visibleMessages];
-      withReply[index] = { role: "assistant", content: full, sources };
+      withReply[index - 1] = context[index - 1];
+      const replaceCount = withReply[index]?.role === "assistant" ? 1 : 0;
+      withReply.splice(index, replaceCount, { role: "assistant", content: full, sources });
 
       messagesRef.current = withReply;
-
       setMessages(withReply);
+      setEditing(null);
       setStreamed("");
 
     } catch (caught) {
@@ -378,7 +443,7 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
 
         if (index === visibleMessages.length) {
           requestAnimationFrame(() => {
-            textareaRef.current?.focus();
+            if (chatId === chatIdRef.current) textareaRef.current?.focus();
           });
         }
       }
@@ -428,113 +493,134 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
 
         <div className="mx-auto mt-auto flex w-full max-w-[760px] flex-col gap-6 px-6 pb-4 sm:px-10">
           {messages.map((message, index) => {
-            const isRetrying = isLoading && isReplacingReply && index === replyIndex;
+            const isPrompt = message.role === "user";
+            const draft = isPrompt && editing?.index === index ? editing : null;
+            const isEditingPrompt = draft !== null && !isLoading;
+            const isRetrying = isLoading && !isPrompt && index === replyIndex;
+            const isReplyForPrompt = isPrompt && index + 1 === replyIndex;
+            const promptError = isReplyForPrompt ? error : "";
             const feedback = copyFeedback?.index === index ? copyFeedback.label : "";
+            const shownMessage = draft && isLoading
+              ? { ...message, content: draft.text.trim() }
+              : message;
+
             return (
-              <div
-                key={`${message.role}-${index}`}
-                className={`${MESSAGE_CLASSES} ${
-                  message.role === "user"
-                    ? "max-w-[85%] self-end rounded-2xl border border-surface-border bg-surface px-4 py-3"
-                    : ASSISTANT_MESSAGE_CLASSES
-                }`}
-              >
-                <div className="mb-1.5 text-xs font-medium text-secondary">
-                  {message.role === "user" ? "You" : "GhostGPT"}
+              <Fragment key={`${message.role}-${index}`}>
+                <div className={`${MESSAGE_CLASSES} ${isPrompt ? "max-w-[85%] self-end" : ASSISTANT_MESSAGE_CLASSES}`}>
+                  <div className={isPrompt ? "rounded-2xl border border-surface-border bg-surface px-4 py-3" : undefined}>
+                    <div className="mb-1.5 text-xs font-medium text-secondary">
+                      {isPrompt ? "You" : "GhostGPT"}
+                    </div>
+
+                    {isEditingPrompt ? (
+                      <form
+                        className="w-[min(28rem,67vw)]"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          resendPrompt();
+                        }}
+                      >
+                        <textarea
+                          autoFocus
+                          aria-label="Edit prompt"
+                          className="interaction-focus block min-h-20 w-full resize-y rounded-lg border border-control-border bg-transparent p-2 text-base text-white"
+                          value={draft.text}
+                          onChange={(event) => setEditing({ index, text: event.target.value })}
+                          rows={3}
+                          maxLength={10000}
+                        />
+                        <div className="mt-2 flex flex-wrap justify-end gap-2">
+                          <button
+                            type="button"
+                            className="header-action interaction-focus"
+                            onClick={() => {
+                              setEditing(null);
+                              setError("");
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            className="header-action interaction-focus disabled:opacity-50"
+                            disabled={!draft.text.trim()}
+                          >
+                            Resend
+                          </button>
+                        </div>
+                      </form>
+                    ) : isRetrying && (streamed || editing?.index === index - 1) ? (
+                      <StreamingReply text={streamed} isSearching={isSearching} />
+                    ) : (
+                      <div
+                        className={PROSE_CLASSES}
+                        dangerouslySetInnerHTML={{ __html: markdownToHtml(shownMessage.content) }}
+                      />
+                    )}
+
+                    {!isRetrying && message.sources?.length ? (
+                      <div className="mt-3 text-sm text-secondary">
+                        <p className="font-medium">Sources</p>
+                        <ul className="mt-1 space-y-1">
+                          {message.sources.map(({ id, title, url }) => (
+                            <li key={id} className="wrap-anywhere">
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="interaction-focus underline underline-offset-2 hover:text-white"
+                              >
+                                [{id}] {title}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {!isEditingPrompt && (
+                    <div className={`mt-1 flex flex-wrap items-center gap-1 ${isPrompt ? "justify-end" : ""}`}>
+                      <MessageAction
+                        icon="copy"
+                        label={isPrompt ? "Copy prompt" : "Copy answer"}
+                        onClick={() => copyMessage(shownMessage, index)}
+                        disabled={isRetrying}
+                      />
+                      {isPrompt && (
+                        <>
+                          <MessageAction
+                            icon="edit"
+                            label="Edit prompt"
+                            onClick={() => editPrompt(index)}
+                          />
+                          <MessageAction
+                            icon="retry"
+                            label="Retry prompt"
+                            onClick={() => retryPrompt(index)}
+                            disabled={isLoading || editing !== null}
+                          />
+                        </>
+                      )}
+                      <span className="text-xs text-secondary" role="status">
+                        {isReplyForPrompt && isLoading && hasReply && !editing ? "Retrying…" : feedback}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                <div
-                  className={isRetrying && streamed ? `${PROSE_CLASSES} ${CURSOR_CLASSES}` : PROSE_CLASSES}
-                  dangerouslySetInnerHTML={{
-                    __html: markdownToHtml(isRetrying && streamed ? streamed : message.content),
-                  }}
-                />
-                {!isRetrying && message.sources?.length ? (
-                  <div className="mt-3 text-sm text-secondary">
-                    <p className="font-medium">Sources</p>
-                    <ul className="mt-1 space-y-1">
-                      {message.sources.map(({ id, title, url }) => (
-                        <li key={id} className="wrap-anywhere">
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="interaction-focus underline underline-offset-2 hover:text-white"
-                          >
-                            [{id}] {title}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {message.role === "assistant" && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      className={REPLY_ACTION_CLASSES}
-                      onClick={() => retryReply(index)}
-                      disabled={isLoading}
-                    >
-                      Retry
-                    </button>
-                    <button
-                      type="button"
-                      className={REPLY_ACTION_CLASSES}
-                      onClick={() => copyReply(message, index)}
-                      disabled={isRetrying}
-                    >
-                      Copy
-                    </button>
-                    <span className="ml-1 text-xs text-secondary" role="status">
-                      {isRetrying ? "Retrying…" : feedback}
-                    </span>
+                {isReplyForPrompt && isLoading && !hasReply && (
+                  <div className={`${MESSAGE_CLASSES} ${ASSISTANT_MESSAGE_CLASSES}`}>
+                    <div className="mb-1.5 text-xs font-medium text-secondary">GhostGPT</div>
+                    <StreamingReply text={streamed} isSearching={isSearching} />
                   </div>
                 )}
-                {error && isReplacingReply && index === replyIndex && (
-                  <p className="mt-2 text-sm text-control-text" role="alert">{error}</p>
+                {promptError && (
+                  <p className="self-end text-sm text-control-text" role="alert">{promptError}</p>
                 )}
-              </div>
+              </Fragment>
             );
           })}
-
-          {/* Live streaming response */}
-          {isLoading && !isReplacingReply && (
-            <div className={`${MESSAGE_CLASSES} ${ASSISTANT_MESSAGE_CLASSES}`}>
-              <div className="mb-1.5 text-xs font-medium text-secondary">
-                GhostGPT
-              </div>
-
-              {streamed ? (
-                <div
-                  className={`${PROSE_CLASSES} ${CURSOR_CLASSES}`}
-                  dangerouslySetInnerHTML={{
-                    __html: markdownToHtml(streamed),
-                  }}
-                />
-              ) : !isSearching ? (
-                <div
-                  dangerouslySetInnerHTML={{
-                    __html: TYPING_HTML,
-                  }}
-                />
-              ) : null}
-            </div>
-          )}
-
-          {error && !isReplacingReply && replyIndex !== null && (
-            <div className="self-start rounded-2xl border border-surface-border bg-surface px-4 py-3 text-sm text-control-text">
-              <p role="alert">{error}</p>
-              <button
-                type="button"
-                className={REPLY_ACTION_CLASSES}
-                onClick={() => retryReply(replyIndex)}
-                disabled={isLoading}
-              >
-                Retry
-              </button>
-            </div>
-          )}
 
           {limitReached && (
             <div className="mx-auto max-w-[440px] rounded-2xl border border-surface-border bg-surface px-6 py-4 text-center motion-safe:animate-[rise_0.25s_ease-out_both]">
@@ -584,11 +670,11 @@ export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => s
               aria-label="Ask GhostGPT anything"
               rows={1}
               maxLength={10000}
-              disabled={limitReached}
+              disabled={limitReached || editing !== null}
               className="app-scroll chat-composer-field composer-field resize-none py-1.5 max-sm:text-base disabled:opacity-50"
             />
 
-            <SendButton disabled={isLoading || limitReached} />
+            <SendButton disabled={isLoading || limitReached || editing !== null} />
           </div>
         </form>
 
