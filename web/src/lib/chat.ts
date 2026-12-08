@@ -1,8 +1,15 @@
 export type Role = "user" | "assistant";
 
+export type ChatSource = {
+  id: number;
+  title: string;
+  url: string;
+};
+
 export type ChatMessage = {
   role: Role;
   content: string;
+  sources?: ChatSource[];
 };
 
 export const SESSION_MESSAGE_LIMIT = 30;

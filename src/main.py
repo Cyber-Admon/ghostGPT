@@ -5,19 +5,17 @@ import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
-from js import Object, fetch as js_fetch
+from js import AbortSignal, Object, fetch as js_fetch
 from pyodide.ffi import to_js
 from pydantic import BaseModel, Field
 from workers import asgi
+
+from chat_service import stream_chat
 
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 
 maxOutputTokens = 200
-maxSessionTokens = 5000
-
-MAX_CONTINUATIONS = 1
-
 CONTINUE_PROMPT = """
 Continue exactly where you left off.
 Do not repeat anything you already said and do not add any preamble.
@@ -187,174 +185,56 @@ class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=30)
 
 
-# SSE helper
-def sse(payload: dict) -> str:
-    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
-
-
-def parse_gemini_event(event: str):
-    """Parse one Gemini SSE event."""
-
-    data_lines = []
-
-    for line in event.splitlines():
-        line = line.strip()
-
-        if line.startswith("data:"):
-            data_lines.append(line[5:].strip())
-
-    if not data_lines:
-        return None
-
-    try:
-        return json.loads("\n".join(data_lines))
-    except (ValueError, TypeError):
-        return None
-
-
-async def stream_once(url: str, api_key: str, body: dict):
-    """
-    Make one Gemini streaming request.
-
-    Yields:
-        ("text", text)
-        ("finish", finish_reason)
-        ("error", error_message)
-    """
-
-    reader = None
-
-    try:
-        upstream = await js_fetch(
-            url,
-            to_js(
-                {
-                    "method": "POST",
-                    "headers": {
-                        "x-goog-api-key": api_key,
-                        "content-type": "application/json",
-                    },
-                    "body": json.dumps(body),
+async def stream_chunks(url: str, api_key: str, body: dict):
+    upstream = await js_fetch(
+        url,
+        to_js(
+            {
+                "method": "POST",
+                "headers": {
+                    "x-goog-api-key": api_key,
+                    "content-type": "application/json",
                 },
-                dict_converter=Object.fromEntries,
-            ),
-        )
+                "body": json.dumps(body),
+            },
+            dict_converter=Object.fromEntries,
+        ),
+    )
+    if not upstream.ok:
+        raise RuntimeError(f"Gemini HTTP {upstream.status}")
+    if upstream.body is None:
+        return
 
-        if upstream.status >= 400:
-            error_body = await upstream.text()
-
-            print(
-                "Gemini API error:",
-                upstream.status,
-                error_body[:1000],
-            )
-
-            yield (
-                "error",
-                "GhostGPT could not get a response. Try again.",
-            )
-            return
-
-        if upstream.body is None:
-            yield ("error", "The AI returned an empty response.")
-            return
-
-        reader = upstream.body.getReader()
-
-        decoder = codecs.getincrementaldecoder("utf-8")()
-
-        buffer = ""
-        finish = None
-
+    reader = upstream.body.getReader()
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    try:
         while True:
             chunk = await reader.read()
-
             if chunk.done:
                 break
-
-            buffer += decoder.decode(
-                bytes(chunk.value.to_py()),
-                final=False,
-            )
-
-            # Gemini sends Server-Sent Events.
-            # Events are separated by a blank line.
-            buffer = buffer.replace("\r\n", "\n")
-
-            while "\n\n" in buffer:
-                event, buffer = buffer.split("\n\n", 1)
-
-                data = parse_gemini_event(event)
-
-                if not data:
-                    continue
-
-                candidates = data.get("candidates", [])
-
-                for candidate in candidates[:1]:
-                    parts = (
-                        candidate
-                        .get("content", {})
-                        .get("parts", [])
-                    )
-
-                    text = "".join(
-                        part.get("text", "")
-                        for part in parts
-                        if isinstance(part, dict)
-                        and "text" in part
-                    )
-
-                    if text:
-                        yield ("text", text)
-
-                    if candidate.get("finishReason"):
-                        finish = candidate["finishReason"]
-
-        # Flush the UTF-8 decoder.
-        buffer += decoder.decode(b"", final=True)
-
-        # Process a final event if there is no trailing blank line.
-        if buffer.strip():
-            data = parse_gemini_event(buffer)
-
-            if data:
-                for candidate in data.get("candidates", [])[:1]:
-                    parts = (
-                        candidate
-                        .get("content", {})
-                        .get("parts", [])
-                    )
-
-                    text = "".join(
-                        part.get("text", "")
-                        for part in parts
-                        if isinstance(part, dict)
-                        and "text" in part
-                    )
-
-                    if text:
-                        yield ("text", text)
-
-                    if candidate.get("finishReason"):
-                        finish = candidate["finishReason"]
-
-        yield ("finish", finish)
-
-    except Exception as error:
-        print("Gemini stream failed:", repr(error))
-
-        yield (
-            "error",
-            "Could not connect to the AI service.",
-        )
-
+            yield decoder.decode(bytes(chunk.value.to_py()))
+        yield decoder.decode(b"", final=True)
     finally:
-        if reader is not None:
-            try:
-                reader.releaseLock()
-            except Exception:
-                pass
+        reader.releaseLock()
+
+
+async def fetch_search_json(url: str, api_key: str):
+    response = await js_fetch(
+        url,
+        to_js(
+            {
+                "headers": {
+                    "Accept": "application/json",
+                    "X-Subscription-Token": api_key,
+                },
+                "signal": AbortSignal.timeout(12_000),
+            },
+            dict_converter=Object.fromEntries,
+        ),
+    )
+    if not response.ok:
+        raise RuntimeError(f"Brave Search HTTP {response.status}")
+    return json.loads(await response.text())
 
 
 def needs_space_before(previous: str, next_text: str) -> bool:
@@ -370,69 +250,6 @@ def needs_space_before(previous: str, next_text: str) -> bool:
         previous[-1].isalnum()
         and next_text[0].isalnum()
     )
-
-
-async def stream_gemini(url: str, api_key: str, body: dict):
-    """Stream Gemini output and handle token-limit continuations."""
-
-    original_contents = body["contents"]
-    answer = ""
-
-    for _ in range(MAX_CONTINUATIONS + 1):
-        finish = None
-        round_text = ""
-
-        async for kind, value in stream_once(
-            url,
-            api_key,
-            body,
-        ):
-            if kind == "text":
-
-                if (
-                    not round_text
-                    and needs_space_before(answer, value)
-                ):
-                    answer += " "
-                    yield sse({"text": " "})
-
-                round_text += value
-
-                # Forward every chunk immediately.
-                yield sse({"text": value})
-
-            elif kind == "finish":
-                finish = value
-
-            else:
-                yield sse({"error": value})
-                return
-
-        answer += round_text
-
-        # Continue only when Gemini stopped because of MAX_TOKENS.
-        if finish != "MAX_TOKENS" or not round_text:
-            break
-
-        body = {
-            **body,
-            "contents": [
-                *original_contents,
-                {
-                    "role": "model",
-                    "parts": [{"text": answer}],
-                },
-                {
-                    "role": "user",
-                    "parts": [{"text": CONTINUE_PROMPT}],
-                },
-            ],
-        }
-
-    if answer:
-        yield sse({"done": True})
-    else:
-        yield sse({"error": "The AI returned an empty response."})
 
 
 @app.post("/ghostgpt/api/chat")
@@ -489,10 +306,15 @@ async def chat(payload: ChatRequest, request: Request):
     )
 
     return StreamingResponse(
-        stream_gemini(
+        stream_chat(
+            stream_chunks,
+            fetch_search_json,
             url,
             env.GEMINI_API_KEY,
             body,
+            getattr(env, "BRAVE_SEARCH_API_KEY", None),
+            CONTINUE_PROMPT,
+            needs_space_before,
         ),
         media_type="text/event-stream",
         headers={
