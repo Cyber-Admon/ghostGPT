@@ -1,6 +1,5 @@
 
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import Footer from "../components/Footer";
 import SendButton from "../components/SendButton";
 import SiteHeader from "../components/SiteHeader";
@@ -74,7 +73,7 @@ function sessionLimitReached(messages: ChatMessage[]) {
   return messages.length >= SESSION_MESSAGE_LIMIT;
 }
 
-export default function Chat() {
+export default function Chat({ takeInitialPrompt }: { takeInitialPrompt: () => string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -82,9 +81,6 @@ export default function Chat() {
   const [streamed, setStreamed] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState("");
-  const [initialPromptSent, setInitialPromptSent] = useState(false);
-
-  const [searchParams] = useSearchParams();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -102,19 +98,11 @@ export default function Chat() {
     loadingRef.current = isLoading;
   }, [isLoading]);
 
-  // Automatically send prompts from the landing page.
+  // Consume the landing prompt once, including when React repeats this effect.
   useEffect(() => {
-    const prompt = searchParams.get("prompt");
-
-    if (
-      prompt &&
-      !initialPromptSent &&
-      !loadingRef.current
-    ) {
-      setInitialPromptSent(true);
-      sendMessage(prompt);
-    }
-  }, [searchParams, initialPromptSent]);
+    const prompt = takeInitialPrompt();
+    if (prompt) sendMessage(prompt);
+  }, [takeInitialPrompt]);
 
   // Mobile viewport handling.
   useEffect(() => {

@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import Footer from "../components/Footer";
 import SendButton from "../components/SendButton";
 import SiteHeader from "../components/SiteHeader";
@@ -17,12 +16,10 @@ const SUGGESTED_PROMPTS = [
   "I need an outside perspective.",
 ];
 
-export default function Landing() {
+export default function Landing({ openChat }: { openChat: (prompt?: string) => void }) {
   const [query, setQuery] = useState("");
   const [typedText, setTypedText] = useState("");
   const [reducedMotion, setReducedMotion] = useState(false);
-
-  const navigate = useNavigate();
 
   // Typewriter animation
   useEffect(() => {
@@ -77,14 +74,7 @@ export default function Landing() {
 
     if (!q) return;
 
-    navigate(`/chat?prompt=${encodeURIComponent(q)}`);
-  };
-
-  // Open a suggested conversation
-  const openPrompt = (prompt: string) => {
-    setQuery(prompt);
-
-    navigate(`/chat?prompt=${encodeURIComponent(prompt)}`);
+    openChat(q);
   };
 
   return (
@@ -92,7 +82,7 @@ export default function Landing() {
       <SiteHeader>
         <button
           type="button"
-          onClick={() => navigate("/chat")}
+          onClick={() => openChat()}
           className="header-action interaction-focus"
         >
           Start chat
@@ -159,7 +149,7 @@ export default function Landing() {
             <button
               key={prompt}
               type="button"
-              onClick={() => openPrompt(prompt)}
+              onClick={() => openChat(prompt)}
               className="prompt-chip interaction-focus"
             >
               {prompt}
