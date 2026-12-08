@@ -175,7 +175,6 @@ async def chat(payload: ChatRequest, request: Request):
         "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
         "contents": contents,
         "generationConfig": {
-            "maxOutputTokens": 200,
             "temperature": 0.7,
         },
     }

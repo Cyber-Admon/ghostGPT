@@ -15,7 +15,6 @@ from chat_service import stream_chat
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 
-maxOutputTokens = 200
 CONTINUE_PROMPT = """
 Continue exactly where you left off.
 Do not repeat anything you already said and do not add any preamble.
@@ -287,7 +286,6 @@ async def chat(payload: ChatRequest, request: Request):
         },
         "contents": contents,
         "generationConfig": {
-            "maxOutputTokens": maxOutputTokens,
             "temperature": 0.7,
         },
     }
