@@ -72,7 +72,7 @@ export default function TermsOfUse() {
   ];
 
   return (
-    <main className="min-h-[100dvh] bg-black text-white">
+    <main className="app-scroll h-dvh overflow-y-auto bg-black text-white">
       <header className="mx-auto flex max-w-[720px] items-center justify-between px-6 py-5 sm:px-10">
         <Link to="/" className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
           <span className="block h-[26px] w-[26px] text-white">{GHOST_ICON}</span>
