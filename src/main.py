@@ -65,7 +65,7 @@ app = FastAPI(title="GhostGPT API")
 
 
 class GhostGPTApp:
-    """Canonical lowercase paths, plus a redirect for old chat links."""
+    """Canonical lowercase paths."""
 
     def __init__(self, app):
         self.app = app
@@ -77,14 +77,6 @@ class GhostGPTApp:
 
             if canonical == "/ghostgpt":
                 canonical = "/ghostgpt/"
-
-            if canonical.rstrip("/") == "/ghostgpt/chat":
-                response = RedirectResponse(
-                    url="/ghostgpt/#/chat",
-                    status_code=302,
-                )
-                await response(scope, receive, send)
-                return
 
             if path != canonical and canonical.startswith("/ghostgpt"):
                 query = scope.get("query_string", b"").decode("latin-1")

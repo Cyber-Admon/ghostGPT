@@ -28,17 +28,22 @@
     <meta name="api-url" content="/ghostgpt/api/chat" />
     <link rel="icon" type="image/svg+xml" href="/ghostgpt/ghost.svg" />
     <script>
-      if (location.search.includes("chat=")) {
-        const params = new URLSearchParams(location.search);
-        sessionStorage.setItem("ghostgpt-open-chat", "1");
-        history.replaceState(null, "", "/ghostgpt/");
+      const legacyRoute = location.hash.slice(1).split("?")[0];
+      const chatPath = "/ghostgpt/chat";
+      if (["/chat", "/privacy", "/terms"].includes(legacyRoute)) {
+        history.replaceState(null, "", "/ghostgpt" + legacyRoute);
+      } else if (
+        new URLSearchParams(location.search).has("chat") ||
+        ([chatPath, chatPath + "/"].includes(location.pathname) &&
+          location.pathname + location.search + location.hash !== chatPath)
+      ) {
+        history.replaceState(null, "", chatPath);
       }
     </script>
-    <script type="module" crossorigin src="/ghostgpt/assets/index-1afc731c.js"></script>
+    <script type="module" crossorigin src="/ghostgpt/assets/index-c244c2d8.js"></script>
     <link rel="stylesheet" crossorigin href="/ghostgpt/assets/index-22c7a676.css">
   </head>
   <body>
     <div id="root"></div>
-
   </body>
 </html>
