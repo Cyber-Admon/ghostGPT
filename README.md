@@ -1,6 +1,6 @@
 # GhostGPT
 
-GhostGPT is a conversational AI for asking questions, exploring ideas, and thinking through everyday decisions. It streams replies from Google Gemini and can search the public web through Brave Search when the feature is configured.
+GhostGPT is a self-hostable AI chat app for asking questions and talking through ideas. It streams replies from Google Gemini and can search the public web through Brave Search when the feature is configured.
 
 [Open GhostGPT](https://ai.thebrandadmon.xyz/ghostgpt/)
 
@@ -11,11 +11,18 @@ GhostGPT is a conversational AI for asking questions, exploring ideas, and think
 - Lets you edit and resend prompts, retry replies, and copy answers with their sources.
 - Keeps each conversation in the browser tab until you refresh or start a new chat. No account is required.
 
-GhostGPT sends the conversation context to Google Gemini to generate replies. When it uses web search, it sends search terms to Brave Search. See the [Privacy Policy](https://ai.thebrandadmon.xyz/ghostgpt/#/privacy) and [Terms of Use](https://ai.thebrandadmon.xyz/ghostgpt/#/terms).
+GhostGPT sends the conversation context to Google Gemini to generate replies. When it uses web search, it sends search terms to Brave Search. See the [Privacy Policy](https://ai.thebrandadmon.xyz/ghostgpt/privacy) and [Terms of Use](https://ai.thebrandadmon.xyz/ghostgpt/terms).
 
 ## Local development
 
 You'll need Node.js 22.12 or newer, Python 3.13 or newer, [uv](https://docs.astral.sh/uv/), and a Gemini API key. A Brave Search API key is optional. [Vite 8 requirements](https://vite.dev/blog/announcing-vite8#node-js-support)
+
+Clone the repository.
+
+```sh
+git clone https://github.com/Cyber-Admon/ghostGPT.git
+cd ghostGPT
+```
 
 In the repository root, create a local `.env` next to `wrangler.jsonc`. Git ignores this file. [Cloudflare local secrets](https://developers.cloudflare.com/workers/configuration/secrets/#local-development-with-secrets)
 
@@ -65,6 +72,14 @@ For a manual deployment, set `GEMINI_API_KEY` and, if using web search, `BRAVE_S
 | [src/chat_service.py](src/chat_service.py) | Chat streaming, web search, and source handling |
 | [public/ghostgpt/](public/ghostgpt/) | Built frontend and static assets served by Cloudflare |
 | [wrangler.jsonc](wrangler.jsonc) | Cloudflare Worker entry point, routes, assets, and bindings |
+
+## Contributing
+
+Open an issue for a bug or feature idea. For a change, work on a feature branch and open a pull request against main. Run the frontend build for UI changes. For chat API changes, check that replies stream in local development. For search changes, check that cited sources appear.
+
+## License
+
+GhostGPT's source code is available under the [MIT License](LICENSE). Third-party dependencies, media, and services are subject to their respective licenses and terms.
 
 ## Creator
 
